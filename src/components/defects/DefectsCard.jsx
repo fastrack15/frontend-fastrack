@@ -364,6 +364,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
   const [filterTemuan, setFilterTemuan] = useState("");
   const [filterKoordinat, setFilterKoordinat] = useState("");
   const [filterSchedule, setFilterSchedule] = useState("");
+  const [filterRecommendation, setFilterRecommendation] = useState("include");
   const [dateRange, setDateRange] = useState([null, null]);
   const [startDate, endDate] = dateRange;
   const [currentPage, setCurrentPage] = useState(1);
@@ -477,6 +478,12 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
       const matchTemuan =
         !filterTemuan || temuanKey(row.temuan) === filterTemuan;
 
+      const matchRecommendation =
+        filterRecommendation === "include" ||
+        String(row.rekomendasi ?? "")
+          .trim()
+          .toLowerCase() === "bukan defect";
+
       const matchKoordinat =
         !filterKoordinat ||
         (filterKoordinat === "ada"
@@ -515,7 +522,8 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
         matchLajur &&
         matchTemuan &&
         matchKoordinat &&
-        matchSchedule
+        matchSchedule &&
+        matchRecommendation
       );
     });
   }, [
@@ -528,6 +536,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
     filterTemuan,
     filterKoordinat,
     filterSchedule,
+    filterRecommendation,
     startDate,
     endDate,
   ]);
@@ -842,6 +851,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
     setFilterTemuan("");
     setFilterSchedule("");
     setFilterKoordinat("");
+    setFilterRecommendation("include");
     setCurrentPage(1);
     setDateRange([null, null]);
     clearSelection();
@@ -1045,6 +1055,16 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
               <option value="">Koordinat</option>
               <option value="ada">Ada</option>
               <option value="tidak-ada">Tidak Ada</option>
+            </FilterSelect>
+
+            <FilterSelect
+              id="filterRecommendation"
+              label="Filter rekomendasi"
+              value={filterRecommendation}
+              onChange={withClearSelection(setFilterRecommendation)}
+            >
+              <option value="include">Include Testing</option>
+              <option value="exclude">Exclude Testing</option>
             </FilterSelect>
 
             <FilterSelect
