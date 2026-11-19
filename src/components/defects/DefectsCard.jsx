@@ -482,7 +482,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
         filterRecommendation === "include" ||
         String(row.rekomendasi ?? "")
           .trim()
-          .toLowerCase() === "bukan defect";
+          .toLowerCase() !== "bukan defect";
 
       const matchKoordinat =
         !filterKoordinat ||
