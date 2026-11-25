@@ -574,8 +574,6 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
       }
 
       const buffer = await response.arrayBuffer();
-
-      // ExcelJS dimuat di sini (bukan di awal halaman).
       const excelModule = await loadExcelJS();
       const ExcelJS = excelModule.default ?? excelModule;
       const workbook = new ExcelJS.Workbook();
@@ -583,23 +581,17 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
       await workbook.xlsx.load(buffer);
 
       const worksheet = workbook.getWorksheet("Defect List");
-
       if (!worksheet) {
         throw new Error('Sheet "Defect List" tidak ditemukan.');
       }
 
       // 2. Sesuaikan judul dengan filter aktif.
-      const kegiatanTitle = filterKegiatan || "SEMUA KEGIATAN";
-      const ruasTitle = filterRuas || "SEMUA RUAS";
-
       worksheet.getCell("A2").value =
-        `DEFECT LIST ${kegiatanTitle} JALAN TOL ${ruasTitle}`;
+        `DEFECT LIST ${filterKegiatan || "SEMUA KEGIATAN"} JALAN TOL ${filterRuas || "SEMUA RUAS"}`;
 
-      // 3. Bersihkan data lama pada baris isi.
-      // Header template berada di baris 4; data dimulai dari baris 5.
+      // 3. Bersihkan data lama pada baris isi template.
       for (let rowNumber = 5; rowNumber <= worksheet.rowCount; rowNumber++) {
         const row = worksheet.getRow(rowNumber);
-
         row.eachCell({ includeEmpty: true }, (cell) => {
           cell.value = null;
         });
@@ -609,43 +601,34 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
       const copyRowStyle = (sourceRow, targetRow) => {
         sourceRow.eachCell({ includeEmpty: true }, (sourceCell, colNumber) => {
           const targetCell = targetRow.getCell(colNumber);
-
           targetCell.style = structuredClone(sourceCell.style);
-          targetCell.numFmt = sourceCell.numFmt;
-          targetCell.alignment = structuredClone(sourceCell.alignment);
-          targetCell.border = structuredClone(sourceCell.border);
-          targetCell.fill = structuredClone(sourceCell.fill);
-          targetCell.font = structuredClone(sourceCell.font);
         });
-
         targetRow.height = sourceRow.height || 128;
       };
 
       const templateRow = worksheet.getRow(5);
 
-      // 5. Fungsi untuk mengambil gambar dari backend.
+      // 5. Ambil foto dan resize sebelum dimasukkan ke workbook.
+      // Mengurangi ukuran gambar dan memory footprint workbook.
       const getPhotoBase64 = async (path) => {
         if (!path || typeof path !== "string") return null;
 
         let normalizedPath = path.trim();
-
         if (!normalizedPath) return null;
 
-        // Mendukung path relatif maupun URL penuh.
         if (/^https?:\/\//i.test(normalizedPath)) {
-          const parsedUrl = new URL(normalizedPath);
-          normalizedPath = parsedUrl.pathname;
+          normalizedPath = new URL(normalizedPath).pathname;
         }
 
-        normalizedPath = normalizedPath.replace(/^\/+/, "");
-        normalizedPath = normalizedPath.replace(/^uploads\//, "");
+        normalizedPath = normalizedPath
+          .replace(/^\/+/, "")
+          .replace(/^uploads\//, "");
 
         const photoUrl =
           `${import.meta.env.VITE_API_URL}/uploads/` +
           normalizedPath.split("/").map(encodeURIComponent).join("/");
 
         const photoResponse = await fetch(photoUrl);
-
         if (!photoResponse.ok) {
           console.warn("Foto gagal diambil:", photoUrl, photoResponse.status);
           return null;
@@ -654,11 +637,20 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
         const blob = await photoResponse.blob();
         const bitmap = await createImageBitmap(blob);
 
-        // Konversi ke PNG agar format gambar lebih konsisten di ExcelJS.
-        const canvas = document.createElement("canvas");
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
+        // Resize maksimal 480x360, tetap mempertahankan rasio gambar.
+        const maxWidth = 480;
+        const maxHeight = 360;
+        const scale = Math.min(
+          maxWidth / bitmap.width,
+          maxHeight / bitmap.height,
+          1,
+        );
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
 
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
         const context = canvas.getContext("2d");
 
         if (!context) {
@@ -666,29 +658,25 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
           return null;
         }
 
-        context.drawImage(bitmap, 0, 0);
+        context.drawImage(bitmap, 0, 0, width, height);
         bitmap.close();
 
-        const dataUrl = canvas.toDataURL("image/png");
+        // JPEG lebih ringan dibanding PNG untuk foto dokumentasi.
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+        canvas.width = 0;
+        canvas.height = 0;
 
-        return {
-          base64: dataUrl,
-          width: canvas.width,
-          height: canvas.height,
-        };
+        return { base64: dataUrl, width, height };
       };
 
-      // 6. Masukkan data yang telah difilter ke template.
+      // 6. Isi semua cell data terlebih dahulu (tanpa menunggu foto).
       for (let index = 0; index < filteredRows.length; index++) {
         const item = filteredRows[index];
         const rowNumber = index + 5;
         const excelRow = worksheet.getRow(rowNumber);
 
-        if (rowNumber > 5) {
-          copyRowStyle(templateRow, excelRow);
-        }
+        if (rowNumber > 5) copyRowStyle(templateRow, excelRow);
 
-        // Urutan kolom mengikuti template Form Defect List.
         excelRow.getCell(1).value = index + 1;
         excelRow.getCell(2).value = item.data_id || "";
         excelRow.getCell(3).value = item.lingkup || "";
@@ -701,78 +689,78 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
         excelRow.getCell(10).value = item.target
           ? String(item.target).slice(0, 10)
           : "";
-
-        // Kolom K, L, M disediakan untuk gambar.
         excelRow.getCell(11).value = "";
         excelRow.getCell(12).value = "";
         excelRow.getCell(13).value = "";
-
         excelRow.getCell(14).value = item.status;
         excelRow.getCell(15).value = item.keterangan || "";
-
         excelRow.height = 128;
+      }
 
-        // 7. Sematkan gambar ke kolom K, L, M.
-        const photoColumns = [
-          { path: item.path_defect, column: 10 },
-          { path: item.path_progress, column: 11 },
-          { path: item.path_perbaikan, column: 12 },
-        ];
+      // 7. Proses foto dengan worker pool terbatas.
+      // Maksimal 6 record diproses bersamaan agar tidak membanjiri browser/API.
+      const workerCount = Math.min(6, filteredRows.length);
+      let nextIndex = 0;
+      const photoColumns = [
+        { key: "path_defect", column: 10 },
+        { key: "path_progress", column: 11 },
+        { key: "path_perbaikan", column: 12 },
+      ];
 
-        for (const photo of photoColumns) {
-          try {
-            const image = await getPhotoBase64(photo.path);
+      const photoWorker = async () => {
+        while (true) {
+          const index = nextIndex++;
+          if (index >= filteredRows.length) return;
 
-            if (!image) continue;
+          const item = filteredRows[index];
+          const rowNumber = index + 5;
 
-            const imageId = workbook.addImage({
-              base64: image.base64,
-              extension: "png",
-            });
+          // Untuk tiap record, foto diproses serial; antar-record berjalan paralel terbatas.
+          for (const photo of photoColumns) {
+            try {
+              const image = await getPhotoBase64(item[photo.key]);
+              if (!image) continue;
 
-            // Indeks baris dan kolom ExcelJS dimulai dari nol.
-            worksheet.addImage(imageId, {
-              tl: {
-                col: photo.column,
-                row: rowNumber - 1,
-              },
-              br: {
-                col: photo.column + 1,
-                row: rowNumber,
-              },
-              editAs: "oneCell",
-            });
-          } catch (photoError) {
-            console.warn(
-              `Gagal menyematkan foto pada baris ${rowNumber}:`,
-              photoError,
-            );
+              const imageId = workbook.addImage({
+                base64: image.base64,
+                extension: "jpeg",
+              });
+
+              worksheet.addImage(imageId, {
+                tl: { col: photo.column, row: rowNumber - 1 },
+                br: { col: photo.column + 1, row: rowNumber },
+                editAs: "oneCell",
+              });
+            } catch (photoError) {
+              console.warn(
+                `Gagal menyematkan foto pada baris ${rowNumber}:`,
+                photoError,
+              );
+            }
           }
         }
+      };
 
-        excelRow.commit();
-      }
+      await Promise.all(
+        Array.from({ length: workerCount }, () => photoWorker()),
+      );
 
       // 8. Buat dan unduh file Excel.
       const output = await workbook.xlsx.writeBuffer();
-
       const blob = new Blob([output], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       });
 
       const downloadUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
-
       link.href = downloadUrl;
-      link.download = `Defect-List-${new Date()
-        .toISOString()
-        .slice(0, 10)}.xlsx`;
-
+      link.download = `Defect-List-${new Date().toISOString().slice(0, 10)}.xlsx`;
       document.body.appendChild(link);
       link.click();
       link.remove();
 
-      URL.revokeObjectURL(downloadUrl);
+      // Beri waktu browser memulai download sebelum URL dibersihkan.
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
     } catch (error) {
       console.error("Export Excel gagal:", error);
       alert(`Export Excel gagal: ${error.message}`);
@@ -1406,6 +1394,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
 
       {canManage && showBulkEdit && (
         <BulkEditModal
+          key={selectedRows.map((row) => String(row.data_id)).join(",")}
           rows={selectedRows}
           onClose={() => setShowBulkEdit(false)}
           onSaved={() => {
@@ -1451,6 +1440,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
       )}
       {canManage && selectedTarget && (
         <EditDataModal
+          key={selectedTarget.data_id}
           defect={selectedTarget}
           onClose={() => setSelectedTarget(null)}
           onDelete={handleDelete}
