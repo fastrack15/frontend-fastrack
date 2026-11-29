@@ -1,4 +1,11 @@
 import { useState } from "react";
+import Swal from "sweetalert2";
+import { getStoredUser } from "../../services/authServices";
+import { canManageDefect } from "../../utils/permission";
+import {
+  approvePendingPhoto,
+  declinePendingPhoto,
+} from "../../services/approvalServices";
 import { formatDate, formatDateWithDay } from "../../utils/formatDate";
 import { getPhotoUrl } from "../../utils/getPhotoUrl";
 import PhotoFrame from "../../components/layout/PhotoFrame";
@@ -30,10 +37,93 @@ function InfoCard({ tone, icon, title, children }) {
   );
 }
 
-function DefectDetailModal({ defect, onLocationSaved, onClose }) {
+function DefectDetailModal({
+  defect,
+  onLocationSaved,
+  onApprovalHandled,
+  onClose,
+}) {
   const [showLocationPicker, setShowLocationPicker] = useState(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const user = getStoredUser();
+  const canApprove = canManageDefect(user?.role);
 
   if (!defect) return null;
+
+  const isPendingApproval = Boolean(
+    defect.approved_id && defect.path_approved && !defect.path_perbaikan,
+  );
+
+  const handleApproval = async (action) => {
+    if (!isPendingApproval || !canApprove || approvalBusy) return;
+    const isApprove = action === "approve";
+    const confirmation = await Swal.fire({
+      title: isApprove ? "Approve foto perbaikan?" : "Decline foto perbaikan?",
+      text: isApprove
+        ? "Foto akan dipindahkan ke dokumentasi perbaikan dan ditautkan ke data defect."
+        : "Foto pending dan file fotonya akan dihapus.",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: isApprove ? "Approve" : "Decline",
+      cancelButtonText: "Batal",
+      confirmButtonColor: isApprove ? "#16a34a" : "#dc2626",
+    });
+    if (!confirmation.isConfirmed) return;
+
+    setApprovalBusy(true);
+    try {
+      const result = isApprove
+        ? await approvePendingPhoto(defect.approved_id)
+        : await declinePendingPhoto(defect.approved_id);
+
+      const updated = isApprove
+        ? {
+            data_id: result.data_id,
+            photo_perbaikan: result.photo_perbaikan,
+            path_perbaikan: defect.path_approved,
+            nama_perbaikan: defect.nama_approved,
+            created_perbaikan: defect.created_approved,
+            approved_id: null,
+            path_approved: null,
+            nama_approved: null,
+            created_approved: null,
+            approved_file_unique: null,
+            id_data_defect: null,
+          }
+        : {
+            data_id: result.data_id,
+            approved_id: null,
+            path_approved: null,
+            nama_approved: null,
+            created_approved: null,
+            approved_file_unique: null,
+            id_data_defect: null,
+          };
+
+      onApprovalHandled?.(updated);
+      Swal.fire({
+        icon: "success",
+        title: isApprove ? "Foto disetujui" : "Foto ditolak",
+        text: isApprove
+          ? "Foto perbaikan berhasil disimpan."
+          : "Foto pending berhasil dihapus.",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      console.error("Approval photo action failed:", error);
+      Swal.fire({
+        icon: "error",
+        title: "Gagal",
+        text:
+          error.response?.data?.message ||
+          error.message ||
+          "Action foto gagal.",
+      });
+    } finally {
+      setApprovalBusy(false);
+    }
+  };
 
   const hasCoordinates =
     defect?.latitude !== null &&
@@ -82,9 +172,15 @@ function DefectDetailModal({ defect, onLocationSaved, onClose }) {
 
             <PhotoFrame
               title="Foto Perbaikan"
-              name={defect.nama_perbaikan}
-              date={formatDate(defect.created_perbaikan)}
-              url={getPhotoUrl(defect.path_perbaikan)}
+              name={defect.nama_perbaikan || defect.nama_approved}
+              date={formatDate(
+                defect.created_perbaikan || defect.created_approved,
+              )}
+              url={getPhotoUrl(defect.path_perbaikan || defect.path_approved)}
+              approved={isPendingApproval}
+              canApprove={canApprove && isPendingApproval && !approvalBusy}
+              onApprove={() => handleApproval("approve")}
+              onDecline={() => handleApproval("decline")}
             />
           </div>
 

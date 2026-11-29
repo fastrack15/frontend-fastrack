@@ -1435,6 +1435,12 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
                 previous ? { ...previous, ...updated } : previous,
               );
             }}
+            onApprovalHandled={(updated) => {
+              updateRow(updated.data_id, updated);
+              setSelected((previous) =>
+                previous ? { ...previous, ...updated } : previous,
+              );
+            }}
           />
         </Suspense>
       )}
