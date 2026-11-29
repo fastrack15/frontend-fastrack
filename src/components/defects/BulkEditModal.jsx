@@ -90,21 +90,6 @@ export default function BulkEditModal({ rows = [], onClose, onSaved }) {
     return result;
   }, [rows]);
 
-  // Kunci stabil dari kumpulan data yang dipilih. Polling useDefects membuat
-  // array `rows` baru setiap 5 detik (isinya sama), jadi reset form tidak boleh
-  // bergantung pada identitas array, hanya pada ID record yang dipilih.
-  const selectedKey = useMemo(
-    () => rows.map((row) => String(row.data_id)).join(","),
-    [rows],
-  );
-
-  useEffect(() => {
-    setEnabledFields([]);
-    setValues({ ...EMPTY_VALUES });
-    setError("");
-    setProgress("");
-  }, [selectedKey]);
-
   const toggleField = (field, checked) => {
     setEnabledFields((previous) =>
       checked

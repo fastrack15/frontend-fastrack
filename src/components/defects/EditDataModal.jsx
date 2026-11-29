@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Swal from "sweetalert2";
 import Modal, { ModalBody, ModalHeader } from "../ui/Modal";
 import {
@@ -33,36 +33,20 @@ function FormField({ id, label, span = "sm:col-span-3", children }) {
 
 export default function EditDataModal({ defect, onClose, onSaved, onDelete }) {
   const canManage = canManageDefect(getStoredUser()?.role);
-  const [target, setTarget] = useState("");
-  const [keterangan, setKeterangan] = useState("");
-  const [lingkup, setLingkup] = useState("");
-  const [sublingkup, setSublingkup] = useState("");
-  const [status, setStatus] = useState("");
-  const [sta, setSta] = useState("");
-  const [ruas, setRuas] = useState("");
-  const [kegiatan, setKegiatan] = useState("");
-  const [bangunan, setBangunan] = useState("");
-  const [temuan, setTemuan] = useState("");
-  const [rekomendasi, setRekomendasi] = useState("");
-  const [lajur, setLajur] = useState("");
+  const [target, setTarget] = useState(defect?.target ?? "");
+  const [keterangan, setKeterangan] = useState(defect?.keterangan ?? "");
+  const [lingkup, setLingkup] = useState(clean(defect?.lingkup));
+  const [sublingkup, setSublingkup] = useState(clean(defect?.sublingkup));
+  const [status, setStatus] = useState(clean(defect?.status));
+  const [sta, setSta] = useState(defect?.sta ?? "");
+  const [ruas] = useState(defect?.ruas ?? "");
+  const [kegiatan] = useState(defect?.kegiatan ?? "");
+  const [bangunan, setBangunan] = useState(defect?.jenis_bangunan ?? "");
+  const [temuan, setTemuan] = useState(defect?.temuan ?? "");
+  const [rekomendasi, setRekomendasi] = useState(defect?.rekomendasi ?? "");
+  const [lajur, setLajur] = useState(clean(defect?.lajur));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setTarget(defect?.target ?? "");
-    setKeterangan(defect?.keterangan ?? "");
-    setLingkup(clean(defect?.lingkup));
-    setSublingkup(clean(defect?.sublingkup));
-    setStatus(clean(defect?.status));
-    setSta(defect?.sta ?? "");
-    setRuas(defect?.ruas ?? "");
-    setKegiatan(defect?.kegiatan ?? "");
-    setBangunan(defect?.jenis_bangunan ?? "");
-    setTemuan(defect?.temuan ?? "");
-    setRekomendasi(defect?.rekomendasi ?? "");
-    setLajur(clean(defect?.lajur));
-    setError("");
-  }, [defect]);
 
   if (!defect || !canManage) return null;
 

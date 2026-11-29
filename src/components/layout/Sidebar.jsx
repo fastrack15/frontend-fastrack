@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { MENU } from "./menuItems";
 import logoMark from "../../assets/icon.png";
@@ -33,56 +32,6 @@ function SidebarLink({ item, onNavigate }) {
         <i className={`${item.icon} w-5 shrink-0 text-center text-base`} />
         <span className="sb-collapsed:lg:hidden">{item.label}</span>
       </Link>
-    </li>
-  );
-}
-
-// Menu dengan submenu: daftar anak ditampilkan lewat state `open`.
-function SidebarGroup({ item, onNavigate }) {
-  const isActive = useIsActive();
-  const childActive = item.children.some((child) => isActive(child.to));
-  const [open, setOpen] = useState(childActive);
-
-  return (
-    <li>
-      <button
-        type="button"
-        aria-expanded={open}
-        title={item.label}
-        className={`${itemBase} w-full ${childActive ? itemActive : itemIdle}`}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <i className={`${item.icon} w-5 shrink-0 text-center text-base`} />
-        <span className="flex-1 text-left sb-collapsed:lg:hidden">
-          {item.label}
-        </span>
-        <i
-          className={`fa-solid fa-chevron-down text-xs transition-transform sb-collapsed:lg:hidden ${
-            open ? "rotate-180" : ""
-          }`}
-          aria-hidden="true"
-        />
-      </button>
-
-      <ul
-        className={`mt-1 flex-col gap-1 pl-9 sb-collapsed:lg:hidden ${
-          open ? "flex" : "hidden"
-        }`}
-      >
-        {item.children.map((child) => (
-          <li key={child.to}>
-            <Link
-              to={child.to}
-              onClick={onNavigate}
-              className={`block rounded-lg px-3 py-2 text-sm transition-colors ${
-                isActive(child.to) ? itemActive : itemIdle
-              }`}
-            >
-              {child.label}
-            </Link>
-          </li>
-        ))}
-      </ul>
     </li>
   );
 }

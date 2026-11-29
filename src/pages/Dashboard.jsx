@@ -102,6 +102,14 @@ function Dashboard() {
           icon="hourglass-half"
         />
         <StatCard
+          title="Waiting Approve"
+          value="0"
+          percentage="0"
+          loading={false}
+          color={"c3"}
+          icon="hourglass-half"
+        />
+        <StatCard
           title="Close"
           value={stats.total_close}
           percentage={stats.percentageClose}
