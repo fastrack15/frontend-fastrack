@@ -59,9 +59,6 @@ function DefectDetailModal({
     const isApprove = action === "approve";
     const confirmation = await Swal.fire({
       title: isApprove ? "Approve foto perbaikan?" : "Decline foto perbaikan?",
-      text: isApprove
-        ? "Foto akan dipindahkan ke dokumentasi perbaikan dan ditautkan ke data defect."
-        : "Foto pending dan file fotonya akan dihapus.",
       icon: "question",
       showCancelButton: true,
       confirmButtonText: isApprove ? "Approve" : "Decline",
