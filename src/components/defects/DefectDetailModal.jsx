@@ -6,6 +6,7 @@ import {
   approvePendingPhoto,
   declinePendingPhoto,
 } from "../../services/approvalServices";
+import { deletePhoto } from "../../services/photoServices";
 import { formatDate, formatDateWithDay } from "../../utils/formatDate";
 import { getPhotoUrl } from "../../utils/getPhotoUrl";
 import PhotoFrame from "../../components/layout/PhotoFrame";
@@ -45,6 +46,7 @@ function DefectDetailModal({
 }) {
   const [showLocationPicker, setShowLocationPicker] = useState(false);
   const [approvalBusy, setApprovalBusy] = useState(false);
+  const [photoDeleteBusy, setPhotoDeleteBusy] = useState(false);
   const user = getStoredUser();
   const canApprove = canManageDefect(user?.role);
 
@@ -59,6 +61,9 @@ function DefectDetailModal({
     const isApprove = action === "approve";
     const confirmation = await Swal.fire({
       title: isApprove ? "Approve foto perbaikan?" : "Decline foto perbaikan?",
+      text: isApprove
+        ? "Foto akan dipindahkan ke dokumentasi perbaikan dan ditautkan ke data defect."
+        : "Foto pending dan file fotonya akan dihapus.",
       icon: "question",
       showCancelButton: true,
       confirmButtonText: isApprove ? "Approve" : "Decline",
@@ -122,6 +127,62 @@ function DefectDetailModal({
     }
   };
 
+  const handleDeletePhoto = async (type) => {
+    if (!canApprove || photoDeleteBusy) return;
+    const isProgress = type === "progress";
+    const path = isProgress ? defect.path_progress : defect.path_perbaikan;
+    if (!path) return;
+    const confirmation = await Swal.fire({
+      title: isProgress ? "Hapus foto progress?" : "Hapus foto perbaikan?",
+      text: "Foto dan record dokumentasinya akan dihapus secara permanen.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Hapus foto",
+      cancelButtonText: "Batal",
+      confirmButtonColor: "#dc2626",
+    });
+    if (!confirmation.isConfirmed) return;
+    setPhotoDeleteBusy(true);
+    try {
+      await deletePhoto(defect.data_id, type);
+      const updated = isProgress
+        ? {
+            data_id: defect.data_id,
+            photo_progress: null,
+            path_progress: null,
+            nama_progress: null,
+            created_progress: null,
+          }
+        : {
+            data_id: defect.data_id,
+            photo_perbaikan: null,
+            path_perbaikan: null,
+            nama_perbaikan: null,
+            created_perbaikan: null,
+          };
+      onApprovalHandled?.(updated);
+      Swal.fire({
+        icon: "success",
+        title: "Foto dihapus",
+        text: "Foto berhasil dihapus.",
+        timer: 1600,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      console.error("Photo delete failed:", error);
+      Swal.fire({
+        icon: "error",
+        title: "Gagal",
+        text:
+          error.response?.data?.message ||
+          error.message ||
+          "Gagal menghapus foto.",
+      });
+    } finally {
+      setPhotoDeleteBusy(false);
+    }
+  };
+
   const hasCoordinates =
     defect?.latitude !== null &&
     defect?.latitude !== undefined &&
@@ -165,6 +226,10 @@ function DefectDetailModal({
               name={defect.nama_progress}
               date={formatDate(defect.created_progress)}
               url={getPhotoUrl(defect.path_progress)}
+              canDelete={
+                canApprove && Boolean(defect.path_progress) && !photoDeleteBusy
+              }
+              onDelete={() => handleDeletePhoto("progress")}
             />
 
             <PhotoFrame
@@ -178,6 +243,13 @@ function DefectDetailModal({
               canApprove={canApprove && isPendingApproval && !approvalBusy}
               onApprove={() => handleApproval("approve")}
               onDecline={() => handleApproval("decline")}
+              canDelete={
+                canApprove &&
+                Boolean(defect.path_perbaikan) &&
+                !isPendingApproval &&
+                !photoDeleteBusy
+              }
+              onDelete={() => handleDeletePhoto("perbaikan")}
             />
           </div>
 

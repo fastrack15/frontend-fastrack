@@ -11,6 +11,8 @@ function PhotoFrame({
   canApprove = false,
   onApprove,
   onDecline,
+  canDelete = false,
+  onDelete,
 }) {
   const hasUrl = typeof url === "string" && url.trim() !== "";
   const [failedUrl, setFailedUrl] = useState(null);
@@ -64,6 +66,17 @@ function PhotoFrame({
               <i className="fa-solid fa-check" aria-hidden="true" />
             </button>
           </div>
+        )}
+        {hasUrl && canDelete && !approved && (
+          <button
+            type="button"
+            onClick={onDelete}
+            title={`Hapus ${title}`}
+            aria-label={`Hapus ${title}`}
+            className="absolute bottom-3 right-3 z-10 inline-flex items-center justify-center rounded-xl bg-red-600/95 p-3 text-white shadow-lg transition hover:bg-red-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+          >
+            <i className="fa-solid fa-trash" aria-hidden="true" />
+          </button>
         )}
       </div>
     </div>
