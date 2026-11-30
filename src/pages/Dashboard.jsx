@@ -10,10 +10,12 @@ const INITIAL_STATS = {
   total_open: 0,
   total_onProcess: 0,
   total_close: 0,
+  total_waitingApprove: 0,
   percentageTotal: "0.00",
   percentageOpen: "0.00",
   percentageOnProcess: "0.00",
   percentageClose: "0.00",
+  percentageWaitingApprove: "0.00",
 };
 
 function percentage(num, denum) {
@@ -53,6 +55,16 @@ function Dashboard() {
     nextStats.total_data =
       nextStats.total_open + nextStats.total_onProcess + nextStats.total_close;
 
+    // Hitung data pending approval yang mengikuti seluruh filter dashboard.
+    // Deduplicate data_id untuk mengantisipasi lebih dari satu row approval.
+    nextStats.total_waitingApprove = new Set(
+      filteredRows
+        .filter(
+          (row) => row.approved_id && row.path_approved && !row.photo_perbaikan,
+        )
+        .map((row) => String(row.data_id)),
+    ).size;
+
     nextStats.percentageTotal = percentage(
       nextStats.total_data,
       nextStats.total_data,
@@ -67,6 +79,10 @@ function Dashboard() {
     );
     nextStats.percentageClose = percentage(
       nextStats.total_close,
+      nextStats.total_data,
+    );
+    nextStats.percentageWaitingApprove = percentage(
+      nextStats.total_waitingApprove,
       nextStats.total_data,
     );
 
@@ -99,14 +115,14 @@ function Dashboard() {
           percentage={stats.percentageOnProcess}
           loading={false}
           color={"c3"}
-          icon="hourglass-half"
+          icon="gear"
         />
         <StatCard
           title="Waiting Approve"
-          value="0"
-          percentage="0"
+          value={stats.total_waitingApprove}
+          percentage={stats.percentageWaitingApprove}
           loading={false}
-          color={"c3"}
+          color={"c5"}
           icon="hourglass-half"
         />
         <StatCard

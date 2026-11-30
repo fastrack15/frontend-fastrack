@@ -1,9 +1,25 @@
 // Warna kartu dipilih lewat prop `color` (c1..c4), sama seperti sebelumnya.
 const TONES = {
-  c1: { icon: "bg-brand-50 text-brand-500", badge: "bg-brand-50 text-brand-600" },
-  c2: { icon: "bg-success-50 text-success-600", badge: "bg-success-50 text-success-700" },
-  c3: { icon: "bg-warning-50 text-warning-600", badge: "bg-warning-50 text-warning-700" },
-  c4: { icon: "bg-error-50 text-error-600", badge: "bg-error-50 text-error-700" },
+  c1: {
+    icon: "bg-brand-50 text-brand-500",
+    badge: "bg-brand-50 text-brand-600",
+  },
+  c2: {
+    icon: "bg-success-50 text-success-600",
+    badge: "bg-success-50 text-success-700",
+  },
+  c3: {
+    icon: "bg-warning-50 text-warning-600",
+    badge: "bg-warning-50 text-warning-700",
+  },
+  c4: {
+    icon: "bg-error-50 text-error-600",
+    badge: "bg-error-50 text-error-700",
+  },
+  c5: {
+    icon: "bg-lime-50 text-lime-600",
+    badge: "bg-lime-50 text-lime-700",
+  },
 };
 
 function StatCard({ title, percentage, value, loading, color, icon }) {
