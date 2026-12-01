@@ -328,16 +328,23 @@ function FilterSelect({ id, label, value, onChange, children }) {
   );
 }
 
-function ExcelColumnFilter({ label, values, selectedValues, onApply, onSort }) {
+const ExcelColumnFilter = memo(function ExcelColumnFilter({
+  label,
+  values,
+  selectedValues,
+  onApply,
+  onSort,
+}) {
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
+  const deferredFilterSearch = useDeferredValue(searchValue);
   const [draft, setDraft] = useState(selectedValues ?? []);
-  const shown = values.filter((v) =>
-    String(v).toLowerCase().includes(searchValue.toLowerCase()),
-  );
-  useEffect(() => {
-    if (open) setDraft(selectedValues === undefined ? values : selectedValues);
-  }, [open, selectedValues, values]);
+  const shown = useMemo(() => {
+    const needle = deferredFilterSearch.trim().toLocaleLowerCase();
+    return needle
+      ? values.filter((v) => String(v).toLocaleLowerCase().includes(needle))
+      : values;
+  }, [values, deferredFilterSearch]);
   return (
     <div className="relative inline-flex items-center gap-1">
       <span>{label}</span>
@@ -346,7 +353,14 @@ function ExcelColumnFilter({ label, values, selectedValues, onApply, onSort }) {
         className="rounded p-1 hover:bg-gray-200"
         title={`Filter ${label}`}
         aria-label={`Filter ${label}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (!open) {
+            // Snapshot applied selections only when opening; don't overwrite draft during renders.
+            setDraft(selectedValues === undefined ? values : selectedValues);
+            setSearchValue("");
+          }
+          setOpen((v) => !v);
+        }}
       >
         <i className="fa-solid fa-filter text-[10px]" />
       </button>
@@ -433,7 +447,7 @@ function ExcelColumnFilter({ label, values, selectedValues, onApply, onSort }) {
       )}
     </div>
   );
-}
+});
 
 function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
   const { rows: fetchedRows, loading, error, updateRow } = useDefects();
@@ -871,6 +885,38 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
     onRuasKegiatanChange?.(error ? [] : ruasKegiatanRows);
   }, [loading, error, ruasKegiatanRows, onRuasKegiatanChange]);
 
+  // Cache nilai filter header per hasil filtering; tidak membangun Set dan sort
+  // ulang pada setiap render (misalnya saat dropdown search/state berubah).
+  const headerFilterValues = useMemo(() => {
+    const displayValue = (row, key) =>
+      key === "created_at"
+        ? formatDate(row.created_at)
+        : key === "sta"
+          ? locationSetting(row.sta)
+          : key === "jenis_bangunan"
+            ? row.jenis_bangunan
+              ? capitaliseFirstLetter(row.jenis_bangunan)
+              : "-"
+            : key === "temuan" || key === "rekomendasi"
+              ? row[key]
+                ? capitaliseFirstLetter(row[key])
+                : "-"
+              : String(row[key] ?? "-");
+    const result = {};
+    for (const col of COLUMNS) {
+      if (!col.key) continue;
+      result[col.key] = [
+        ...new Set(filteredRows.map((row) => displayValue(row, col.key))),
+      ].sort((a, b) =>
+        String(a).localeCompare(String(b), "id", {
+          numeric: true,
+          sensitivity: "base",
+        }),
+      );
+    }
+    return result;
+  }, [filteredRows]);
+
   const sortedRows = useMemo(() => {
     if (!sortKey) return filteredRows;
 
@@ -1018,7 +1064,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
             Memakai container query, jadi ikut berubah saat sidebar diciutkan. */}
         <div className="flex flex-wrap items-center gap-3 @min-[1100px]:flex-nowrap @min-[1100px]:gap-2">
           {/* Pencarian */}
-          <div className="relative order-1 min-w-50 flex-1 @min-[1100px]:w-48 @min-[1100px]:min-w-37.5 @min-[1100px]:flex-none">
+          <div className="relative order-1 min-w-64 flex-1 @min-[1100px]:min-w-64 @min-[1100px]:flex-[1.5]">
             <i
               className="fa-solid fa-magnifying-glass pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-sm text-gray-400"
               aria-hidden="true"
@@ -1080,8 +1126,30 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
             </FilterSelect>
           </div>
 
-          {/* Tombol */}
+          {/* Tombol: bulk selection ditempatkan inline sebelum Reset */}
           <div className="order-2 flex flex-wrap items-center gap-2 @min-[1100px]:order-3 @min-[1100px]:shrink-0 @min-[1100px]:flex-nowrap">
+            {canManage && selectedRows.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  className={btnWarning}
+                  onClick={() => setShowBulkEdit(true)}
+                >
+                  <i
+                    className="fa-solid fa-pen-to-square"
+                    aria-hidden="true"
+                  ></i>
+                  Edit Bulk
+                </button>
+                <button
+                  type="button"
+                  className={btnOutline}
+                  onClick={() => setSelectedIds([])}
+                >
+                  Batal pilih
+                </button>
+              </>
+            )}
             <button type="button" className={btnDanger} onClick={resetFilters}>
               <i
                 className="fa-solid fa-arrow-rotate-left"
@@ -1130,38 +1198,6 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
 
         {!loading && !error && (
           <>
-            {/* Bilah aksi: muncul hanya saat ada data terpilih, supaya baris
-                filter tidak berubah ukuran. */}
-            {canManage && selectedRows.length > 0 && (
-              <div className="mb-4 flex flex-col gap-2 rounded-xl border border-warning-200 bg-warning-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-medium text-warning-700">
-                  {selectedRows.length} data dipilih
-                </p>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    className={btnWarning}
-                    onClick={() => setShowBulkEdit(true)}
-                  >
-                    <i
-                      className="fa-solid fa-pen-to-square"
-                      aria-hidden="true"
-                    ></i>
-                    Edit Bulk
-                  </button>
-
-                  <button
-                    type="button"
-                    className={btnOutline}
-                    onClick={() => setSelectedIds([])}
-                  >
-                    Batal pilih
-                  </button>
-                </div>
-              </div>
-            )}
-
             {/* Tabel (layar >= lg) */}
             <div className="hidden overflow-x-auto lg:block">
               <table className="w-full min-w-225 table-fixed text-xs text-gray-700">
@@ -1191,33 +1227,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
                     </th>
                     {COLUMNS.map((col, columnIndex) => {
                       const values = col.key
-                        ? [
-                            ...new Set(
-                              filteredRows.map((r) =>
-                                col.key === "created_at"
-                                  ? formatDate(r.created_at)
-                                  : col.key === "sta"
-                                    ? locationSetting(r.sta)
-                                    : col.key === "jenis_bangunan"
-                                      ? r.jenis_bangunan
-                                        ? capitaliseFirstLetter(
-                                            r.jenis_bangunan,
-                                          )
-                                        : "-"
-                                      : col.key === "temuan" ||
-                                          col.key === "rekomendasi"
-                                        ? r[col.key]
-                                          ? capitaliseFirstLetter(r[col.key])
-                                          : "-"
-                                        : String(r[col.key] ?? "-"),
-                              ),
-                            ),
-                          ].sort((a, b) =>
-                            String(a).localeCompare(String(b), "id", {
-                              numeric: true,
-                              sensitivity: "base",
-                            }),
-                          )
+                        ? (headerFilterValues[col.key] ?? [])
                         : [];
                       return (
                         <th
