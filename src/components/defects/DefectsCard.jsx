@@ -4,13 +4,10 @@ import {
   useMemo,
   useState,
   useEffect,
-  forwardRef,
   lazy,
   Suspense,
 } from "react";
 import useDefects, { useFilteredRows } from "../../hooks/useDefects";
-import DatePicker from "react-datepicker";
-import "react-datepicker/dist/react-datepicker.css";
 import { formatDate } from "../../utils/formatDate";
 import EditDataModal from "./EditDataModal";
 import BulkEditModal from "./BulkEditModal";
@@ -60,25 +57,6 @@ const temuanKey = (value) => {
 const loadDetailModal = () => import("./DefectDetailModal");
 const DefectDetailModal = lazy(loadDetailModal);
 const loadExcelJS = () => import("exceljs");
-
-const DateIconButton = forwardRef(function DateIconButton(
-  { onClick, active, title },
-  ref,
-) {
-  return (
-    <button
-      type="button"
-      ref={ref}
-      onClick={onClick}
-      className={active ? btnPrimary : btnOutline}
-      title={title}
-      aria-label="Filter tanggal"
-    >
-      <i className="fa-solid fa-calendar-days" aria-hidden="true" />
-      <span className="sm:hidden">Tanggal</span>
-    </button>
-  );
-});
 
 // width = persentase lebar tabel (total 100). Teks yang melebihi lebarnya
 // dipotong "…" dan teks lengkap tampil saat di-hover (atribut title).
@@ -350,12 +328,121 @@ function FilterSelect({ id, label, value, onChange, children }) {
   );
 }
 
+function ExcelColumnFilter({ label, values, selectedValues, onApply, onSort }) {
+  const [open, setOpen] = useState(false);
+  const [searchValue, setSearchValue] = useState("");
+  const [draft, setDraft] = useState(selectedValues ?? []);
+  const shown = values.filter((v) =>
+    String(v).toLowerCase().includes(searchValue.toLowerCase()),
+  );
+  useEffect(() => {
+    if (open) setDraft(selectedValues === undefined ? values : selectedValues);
+  }, [open, selectedValues, values]);
+  return (
+    <div className="relative inline-flex items-center gap-1">
+      <span>{label}</span>
+      <button
+        type="button"
+        className="rounded p-1 hover:bg-gray-200"
+        title={`Filter ${label}`}
+        aria-label={`Filter ${label}`}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <i className="fa-solid fa-filter text-[10px]" />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-50 mt-1 w-64 rounded-lg border border-gray-200 bg-white p-2 text-left text-gray-700 shadow-xl">
+          <button
+            className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-gray-100"
+            onClick={() => {
+              onSort("asc");
+              setOpen(false);
+            }}
+          >
+            Sort A to Z
+          </button>
+          <button
+            className="block w-full rounded px-2 py-1 text-left text-sm hover:bg-gray-100"
+            onClick={() => {
+              onSort("desc");
+              setOpen(false);
+            }}
+          >
+            Sort Z to A
+          </button>
+          <div className="my-2 border-t" />
+          <input
+            className="mb-2 w-full rounded border px-2 py-1 text-sm"
+            placeholder="Search"
+            value={searchValue}
+            onChange={(e) => setSearchValue(e.target.value)}
+          />
+          <label className="flex cursor-pointer items-center gap-2 px-2 py-1 text-sm">
+            <input
+              type="checkbox"
+              checked={shown.every((v) => draft.includes(v))}
+              onChange={(e) =>
+                setDraft(
+                  e.target.checked
+                    ? [...new Set([...draft, ...shown])]
+                    : draft.filter((v) => !shown.includes(v)),
+                )
+              }
+            />{" "}
+            (Select All)
+          </label>
+          <div className="max-h-48 overflow-y-auto">
+            {shown.map((v) => (
+              <label
+                key={v}
+                className="flex cursor-pointer items-center gap-2 px-2 py-1 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  checked={draft.includes(v)}
+                  onChange={(e) =>
+                    setDraft(
+                      e.target.checked
+                        ? [...draft, v]
+                        : draft.filter((x) => x !== v),
+                    )
+                  }
+                />
+                <span className="truncate">{v}</span>
+              </label>
+            ))}
+          </div>
+          <div className="mt-2 flex justify-end gap-2">
+            <button
+              className="rounded border px-3 py-1 text-sm"
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </button>
+            <button
+              className="rounded bg-blue-600 px-3 py-1 text-sm text-white"
+              onClick={() => {
+                onApply(draft);
+                setOpen(false);
+              }}
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
   const { rows: fetchedRows, loading, error, updateRow } = useDefects();
   const currentUser = getStoredUser();
   const canManage = canManageDefect(currentUser?.role);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState(null);
+  const [headerFilters, setHeaderFilters] = useState({});
+  const [filterPhotoApproved, setFilterPhotoApproved] = useState("");
   const [filterRuas, setFilterRuas] = useState("");
   const [filterKegiatan, setFilterKegiatan] = useState("");
   const [filterLingkup, setFilterLingkup] = useState("");
@@ -365,8 +452,6 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
   const [filterKoordinat, setFilterKoordinat] = useState("");
   const [filterSchedule, setFilterSchedule] = useState("");
   const [filterRecommendation, setFilterRecommendation] = useState("include");
-  const [dateRange, setDateRange] = useState([null, null]);
-  const [startDate, endDate] = dateRange;
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedTarget, setSelectedTarget] = useState(null);
   const [sortKey, setSortKey] = useState(null);
@@ -444,20 +529,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
   // Terapkan semua filter secara bersamaan.
 
   const filteredRows = useMemo(() => {
-    // Konversi Date dari DatePicker menjadi YYYY-MM-DD
-    const toDateKey = (date) => {
-      if (!date) return "";
-
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-
-      return `${year}-${month}-${day}`;
-    };
-
-    const startDateKey = toDateKey(startDate);
-    const endDateKey = toDateKey(endDate);
-    const todayKey = toDateKey(new Date());
+    const todayKey = new Date().toISOString().slice(0, 10);
 
     return searchedRows.filter((row) => {
       const matchRuas =
@@ -491,11 +563,6 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
           : !hasCoordinates(row));
 
       // Mengambil tanggal langsung dari rows.created_at
-      const rowDate = row.created_at ? String(row.created_at).slice(0, 10) : "";
-
-      const matchTanggal =
-        (!startDateKey || (rowDate !== "" && rowDate >= startDateKey)) &&
-        (!endDateKey || (rowDate !== "" && rowDate <= endDateKey));
 
       // On Schedule / Behind Schedule: hanya data Open atau On Process
       // yang punya target. Data Close dan data tanpa target tidak ikut.
@@ -513,12 +580,36 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
             ? todayKey <= targetKey
             : todayKey > targetKey));
 
+      const approvedExists = Boolean(
+        row.approved_id && row.path_approved && !row.photo_perbaikan,
+      );
+      const matchPhotoApproved =
+        !filterPhotoApproved ||
+        (filterPhotoApproved === "ada" ? approvedExists : !approvedExists);
+      const columnValue = (key) =>
+        key === "created_at"
+          ? formatDate(row.created_at)
+          : key === "sta"
+            ? locationSetting(row.sta)
+            : key === "jenis_bangunan"
+              ? row.jenis_bangunan
+                ? capitaliseFirstLetter(row.jenis_bangunan)
+                : "-"
+              : key === "temuan" || key === "rekomendasi"
+                ? row[key]
+                  ? capitaliseFirstLetter(row[key])
+                  : "-"
+                : String(row[key] ?? "-");
+      const matchHeaderFilters = Object.entries(headerFilters).every(
+        ([key, selectedValues]) => selectedValues.includes(columnValue(key)),
+      );
       return (
+        matchPhotoApproved &&
+        matchHeaderFilters &&
         matchRuas &&
         matchKegiatan &&
         matchLingkup &&
         matchJalur &&
-        matchTanggal &&
         matchLajur &&
         matchTemuan &&
         matchKoordinat &&
@@ -537,8 +628,8 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
     filterKoordinat,
     filterSchedule,
     filterRecommendation,
-    startDate,
-    endDate,
+    filterPhotoApproved,
+    headerFilters,
   ]);
 
   const ruasKegiatanRows = useMemo(() => {
@@ -840,8 +931,9 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
     setFilterSchedule("");
     setFilterKoordinat("");
     setFilterRecommendation("include");
+    setFilterPhotoApproved("");
+    setHeaderFilters({});
     setCurrentPage(1);
-    setDateRange([null, null]);
     clearSelection();
   };
 
@@ -946,97 +1038,10 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
             />
           </div>
 
-          {/* Filter dropdown */}
-          <div className="order-3 grid w-full grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-4 @6xl:grid-cols-7 @min-[1100px]:order-2 @min-[1100px]:flex @min-[1100px]:w-auto @min-[1100px]:min-w-0 @min-[1100px]:flex-1 @min-[1100px]:gap-2">
-            <FilterSelect
-              id="filterRuas"
-              label="Filter ruas"
-              value={filterRuas}
-              onChange={withClearSelection(setFilterRuas)}
-            >
-              <option value="">Ruas</option>
-              {filterOptions.ruas.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </FilterSelect>
-
-            <FilterSelect
-              id="filterKegiatan"
-              label="Filter kegiatan"
-              value={filterKegiatan}
-              onChange={withClearSelection(setFilterKegiatan)}
-            >
-              <option value="">Kegiatan</option>
-              {filterOptions.kegiatan.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </FilterSelect>
-
-            <FilterSelect
-              id="filterLingkup"
-              label="Filter lingkup"
-              value={filterLingkup}
-              onChange={withClearSelection(setFilterLingkup)}
-            >
-              <option value="">Lingkup</option>
-              {filterOptions.lingkup.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </FilterSelect>
-
-            <FilterSelect
-              id="filterJalur"
-              label="Filter jalur"
-              value={filterJalur}
-              onChange={withClearSelection(setFilterJalur)}
-            >
-              <option value="">Jalur</option>
-              {filterOptions.jalur.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </FilterSelect>
-
-            <FilterSelect
-              id="filterLajur"
-              label="Filter lajur"
-              value={filterLajur}
-              onChange={withClearSelection(setFilterLajur)}
-            >
-              <option value="">Lajur</option>
-              {filterOptions.lajur.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
-              ))}
-            </FilterSelect>
-
-            <FilterSelect
-              id="filterTemuan"
-              label="Filter temuan"
-              value={filterTemuan}
-              onChange={withClearSelection(setFilterTemuan)}
-            >
-              <option value="">Temuan</option>
-              {filterOptions.temuan.map((item) => (
-                <option key={item} value={item}>
-                  {capitaliseFirstLetter(item)}
-                </option>
-              ))}
-            </FilterSelect>
-
+          <div className="order-3 flex flex-wrap items-center gap-2 @min-[1100px]:order-2 @min-[1100px]:flex-1">
             <FilterSelect
               id="filterKoordinat"
               label="Filter koordinat"
-              // Label "Semua Koordinat" lebih panjang dari dropdown lain.
-              className="@min-[1100px]:min-w-38"
               value={filterKoordinat}
               onChange={withClearSelection(setFilterKoordinat)}
             >
@@ -1044,17 +1049,15 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
               <option value="ada">Ada</option>
               <option value="tidak-ada">Tidak Ada</option>
             </FilterSelect>
-
             <FilterSelect
               id="filterRecommendation"
-              label="Filter rekomendasi"
+              label="Filter testing"
               value={filterRecommendation}
               onChange={withClearSelection(setFilterRecommendation)}
             >
               <option value="include">Include Testing</option>
               <option value="exclude">Exclude Testing</option>
             </FilterSelect>
-
             <FilterSelect
               id="filterSchedule"
               label="Filter schedule"
@@ -1065,40 +1068,20 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
               <option value="onschedule">On Schedule</option>
               <option value="behindschedule">Behind Schedule</option>
             </FilterSelect>
+            <FilterSelect
+              id="filterPhotoApproved"
+              label="Filter Photo Approved"
+              value={filterPhotoApproved}
+              onChange={withClearSelection(setFilterPhotoApproved)}
+            >
+              <option value="">Photo Approved</option>
+              <option value="ada">Ada</option>
+              <option value="tidak-ada">Tidak Ada</option>
+            </FilterSelect>
           </div>
 
           {/* Tombol */}
           <div className="order-2 flex flex-wrap items-center gap-2 @min-[1100px]:order-3 @min-[1100px]:shrink-0 @min-[1100px]:flex-nowrap">
-            {/* Filter Tanggal */}
-            <DatePicker
-              selectsRange
-              startDate={startDate}
-              endDate={endDate}
-              onChange={(update) => {
-                setDateRange(update);
-                setCurrentPage(1);
-                clearSelection();
-              }}
-              dateFormat="dd-MM-yyyy"
-              maxDate={new Date()}
-              portalId="root"
-              popperPlacement="bottom-end"
-              customInput={
-                <DateIconButton
-                  active={Boolean(startDate)}
-                  title={
-                    startDate
-                      ? `${startDate.toLocaleDateString("id-ID")}${
-                          endDate
-                            ? ` – ${endDate.toLocaleDateString("id-ID")}`
-                            : ""
-                        }`
-                      : "Filter Tanggal"
-                  }
-                />
-              }
-            />
-
             <button type="button" className={btnDanger} onClick={resetFilters}>
               <i
                 className="fa-solid fa-arrow-rotate-left"
@@ -1206,41 +1189,66 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
                         />
                       )}
                     </th>
-                    {COLUMNS.map((col, columnIndex) => (
-                      <th
-                        key={col.label}
-                        className={`px-1 py-3 text-xs font-medium ${
-                          columnIndex === COLUMNS.length - 1
-                            ? "rounded-r-lg"
-                            : ""
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          disabled={col.sortable === false}
-                          className="inline-flex items-center gap-1 rounded font-medium hover:text-gray-800 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 disabled:cursor-default disabled:hover:text-inherit"
-                          onClick={() => handleSort(col.key)}
-                          aria-label={`Urutkan berdasarkan ${col.label}`}
+                    {COLUMNS.map((col, columnIndex) => {
+                      const values = col.key
+                        ? [
+                            ...new Set(
+                              filteredRows.map((r) =>
+                                col.key === "created_at"
+                                  ? formatDate(r.created_at)
+                                  : col.key === "sta"
+                                    ? locationSetting(r.sta)
+                                    : col.key === "jenis_bangunan"
+                                      ? r.jenis_bangunan
+                                        ? capitaliseFirstLetter(
+                                            r.jenis_bangunan,
+                                          )
+                                        : "-"
+                                      : col.key === "temuan" ||
+                                          col.key === "rekomendasi"
+                                        ? r[col.key]
+                                          ? capitaliseFirstLetter(r[col.key])
+                                          : "-"
+                                        : String(r[col.key] ?? "-"),
+                              ),
+                            ),
+                          ].sort((a, b) =>
+                            String(a).localeCompare(String(b), "id", {
+                              numeric: true,
+                              sensitivity: "base",
+                            }),
+                          )
+                        : [];
+                      return (
+                        <th
+                          key={col.label}
+                          className={`px-1 py-3 text-xs font-medium ${columnIndex === COLUMNS.length - 1 ? "rounded-r-lg" : ""}`}
                         >
-                          {col.label}
-
-                          {col.key === null || col.key === undefined ? (
-                            ""
-                          ) : (
-                            <i
-                              className={`text-[10px] ${
-                                sortKey !== col.key
-                                  ? "fa-solid fa-up-down opacity-50"
-                                  : sortDirection === "asc"
-                                    ? "fa-solid fa-arrow-up-long text-brand-500"
-                                    : "fa-solid fa-arrow-down-long text-brand-500"
-                              }`}
-                              aria-hidden="true"
+                          {col.key ? (
+                            <ExcelColumnFilter
+                              label={col.label}
+                              values={values}
+                              selectedValues={headerFilters[col.key]}
+                              onApply={(v) =>
+                                withClearSelection((next) =>
+                                  setHeaderFilters((prev) => ({
+                                    ...prev,
+                                    [col.key]: next,
+                                  })),
+                                )(v)
+                              }
+                              onSort={(direction) => {
+                                setSortKey(col.key);
+                                setSortDirection(direction);
+                                setCurrentPage(1);
+                              }}
                             />
+                          ) : (
+                            col.label
                           )}
-                        </button>
-                      </th>
-                    ))}
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
 
@@ -1248,9 +1256,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
                   {paginatedRows.length > 0 ? (
                     paginatedRows.map((row, index) => (
                       <DefectRow
-                        key={
-                          row.id ?? row.data_id ?? `${safeCurrentPage}-${index}`
-                        }
+                        key={String(row.data_id)}
                         row={row}
                         index={(safeCurrentPage - 1) * RECORDS_PER_PAGE + index}
                         {...rowProps}
@@ -1291,9 +1297,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
                   <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
                     {paginatedRows.map((row, index) => (
                       <DefectCardItem
-                        key={
-                          row.id ?? row.data_id ?? `${safeCurrentPage}-${index}`
-                        }
+                        key={String(row.data_id)}
                         row={row}
                         index={(safeCurrentPage - 1) * RECORDS_PER_PAGE + index}
                         {...rowProps}

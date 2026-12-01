@@ -115,14 +115,14 @@ function Dashboard() {
           percentage={stats.percentageOnProcess}
           loading={false}
           color={"c3"}
-          icon="gear"
+          icon="hourglass-half"
         />
         <StatCard
           title="Waiting Approve"
           value={stats.total_waitingApprove}
           percentage={stats.percentageWaitingApprove}
           loading={false}
-          color={"c5"}
+          color={"c3"}
           icon="hourglass-half"
         />
         <StatCard
