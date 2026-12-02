@@ -44,14 +44,10 @@ function DefectBarChart({ rows = [], loading = false }) {
       {
         label: "Jumlah Defect",
         data: counts,
-        backgroundColor: [
-          "#2f3585",
-          "#2f6fe6",
-          "#17a2b8",
-          "#20a464",
-          "#f5a20a",
-          "#7b3fd9",
-        ],
+        backgroundColor: (context) => {
+          const categories = CATEGORIES[context.dataIndex];
+          return categories.jalur === "Jalur A" ? "#14c900" : "#ef4444";
+        },
         borderRadius: 5,
         maxBarThickness: 35,
       },

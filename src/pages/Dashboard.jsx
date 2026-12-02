@@ -26,11 +26,6 @@ function percentage(num, denum) {
 function Dashboard() {
   const [stats, setStats] = useState(INITIAL_STATS);
   const [chartRows, setChartRows] = useState([]);
-  const [barChartRows, setBarChartRows] = useState([]);
-
-  const handleRuasKegiatanChange = useCallback((rows) => {
-    setBarChartRows(rows);
-  }, []);
 
   // Statistik dihitung dari seluruh data yang sudah melewati semua filter tabel.
   const handleFilteredRowsChange = useCallback((filteredRows) => {
@@ -137,16 +132,11 @@ function Dashboard() {
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[200px_minmax(0,1fr)] md:gap-6 xl:grid-cols-[220px_minmax(0,1.2fr)_minmax(0,1fr)]">
         <DefectPerformanceChart rows={chartRows} />
-        <DefectBarChart rows={barChartRows} />
-        <div className="md:col-span-2 xl:col-span-1">
-          <DefectChart rows={chartRows} />
-        </div>
+        <DefectBarChart rows={chartRows} />
+        <DefectChart rows={chartRows} />
       </div>
 
-      <DefectsCard
-        onFilteredRowsChange={handleFilteredRowsChange}
-        onRuasKegiatanChange={handleRuasKegiatanChange}
-      />
+      <DefectsCard onFilteredRowsChange={handleFilteredRowsChange} />
     </div>
   );
 }

@@ -1,25 +1,34 @@
 import { useMemo } from "react";
-import { ArcElement, Chart as ChartJS, Legend, Title, Tooltip } from "chart.js";
+import {
+  BarElement,
+  CategoryScale,
+  Chart as ChartJS,
+  LinearScale,
+  Tooltip,
+  Title,
+} from "chart.js";
 import ChartDataLabels from "chartjs-plugin-datalabels";
-import { Pie } from "react-chartjs-2";
+import { Bar } from "react-chartjs-2";
 
-ChartJS.register(ArcElement, Tooltip, Legend, Title);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Title);
 
 const COLORS = [
   "#2f3585",
   "#2f6fe6",
-  "#a8e0ff",
-  "#f5a20a",
+  "#a8d9f5",
+  "#e3a83f",
   "#7b3fd9",
-  "#6b7894",
-  "#17a2b8",
-  "#e83e8c",
-  "#28a745",
-  "#fd7e14",
-  "#20c997",
-  "#6610f2",
-  "#dc3545",
-  "#6f42c1",
+  "#78869b",
+  "#4c9eb2",
+  "#d65387",
+  "#55a66a",
+  "#e88a3d",
+  "#62c3a2",
+  "#6610d8",
+  "#c64c55",
+  "#8b78bd",
+  "#d18b36",
+  "#cbd1dc", // Warna khusus kategori Lainnya
 ];
 
 const toTitleCase = (text) =>
@@ -35,7 +44,6 @@ function groupByType(rows, field, maxSlices) {
 
     const key =
       raw === "" || raw === "-" ? "tidak diketahui" : raw.toLowerCase();
-
     counts.set(key, (counts.get(key) ?? 0) + 1);
   });
 
@@ -46,19 +54,23 @@ function groupByType(rows, field, maxSlices) {
     .reduce((sum, [, count]) => sum + count, 0);
 
   const entries = top.map(([key, count]) => [toTitleCase(key), count]);
-
-  if (otherTotal > 0) {
-    entries.push(["Lainnya", otherTotal]);
-  }
+  // Selalu tampilkan 15 jenis defect teratas dan satu kategori Lainnya.
+  entries.push(["Lainnya", otherTotal]);
 
   return entries;
 }
+
+const formatPercent = (value, total) =>
+  `${((value / total) * 100).toLocaleString("id-ID", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  })}%`;
 
 function DefectChart({
   rows = [],
   field = "temuan",
   title = "Jenis Defect",
-  maxSlices = 13,
+  maxSlices = 15,
   loading = false,
 }) {
   const entries = useMemo(
@@ -68,97 +80,134 @@ function DefectChart({
 
   const total = entries.reduce((sum, [, count]) => sum + count, 0);
 
-  const data = {
-    labels: entries.map(([label]) => label),
-    datasets: [
-      {
-        data: entries.map(([, count]) => count),
-        backgroundColor: entries.map(
-          (_, index) => COLORS[index % COLORS.length],
-        ),
-        borderColor: "#ffffff",
-        borderWidth: 2,
-      },
-    ],
-  };
+  const data = useMemo(
+    () => ({
+      labels: ["Komposisi defect"],
+      datasets: entries.map(([label, count], index) => {
+        const isFirst = index === 0;
+        const isLast = index === entries.length - 1;
 
-  const options = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        display: false,
-      },
-      title: {
-        display: false,
-      },
-      tooltip: {
-        callbacks: {
-          label: (ctx) => ` ${ctx.label}: ${ctx.parsed} defect`,
+        return {
+          label,
+          data: [total ? (count / total) * 100 : 0],
+          rawCount: count,
+          backgroundColor: COLORS[index % COLORS.length],
+          borderColor: "#ffffff",
+          borderWidth: 0,
+          borderSkipped: false,
+
+          borderRadius: {
+            topLeft: isFirst ? 7 : 0,
+            bottomLeft: isFirst ? 7 : 0,
+            topRight: isLast ? 7 : 0,
+            bottomRight: isLast ? 7 : 0,
+          },
+
+          barThickness: 40,
+          maxBarThickness: 40,
+        };
+      }),
+    }),
+    [entries, total],
+  );
+
+  const options = useMemo(
+    () => ({
+      indexAxis: "y",
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 450 },
+      layout: { padding: { top: 2, bottom: 2, left: 0, right: 0 } },
+      scales: {
+        x: {
+          stacked: true,
+          display: false,
+          min: 0,
+          max: 100,
+          grid: { display: false },
+          border: { display: false },
+        },
+        y: {
+          stacked: true,
+          display: false,
+          grid: { display: false },
+          border: { display: false },
         },
       },
-      datalabels: {
-        color: "#ffffff",
-        font: {
-          weight: "bold",
-          size: 13,
+      plugins: {
+        legend: { display: false },
+        title: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (context) => {
+              const value = context.parsed.x ?? 0;
+              return ` ${context.dataset.label}: ${(context.dataset.rawCount ?? 0).toLocaleString("id-ID")} defect (${value.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)`;
+            },
+          },
         },
-        formatter: (value) =>
-          total ? `${Math.round((value / total) * 100)}%` : "",
-        display: (ctx) =>
-          total > 0 && ctx.dataset.data[ctx.dataIndex] / total >= 0.04,
+        datalabels: {
+          color: "#ffffff",
+          anchor: "center",
+          align: "center",
+          clamp: true,
+          clip: true,
+          font: { weight: "600", size: 10 },
+          formatter: (value, context) => {
+            return value >= 8
+              ? `${context.dataset.label}: ${value.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+              : "";
+          },
+          display: (context) => {
+            const value = context.dataset.data[context.dataIndex] ?? 0;
+            return total > 0 && value >= 8;
+          },
+        },
       },
-    },
-  };
+    }),
+    [total],
+  );
 
   return (
     <div className="h-full min-w-0 rounded-2xl border border-gray-200 bg-white shadow-theme-xs">
-      <div className="@container flex h-full items-center p-4 sm:p-5">
+      <div className="flex h-full min-w-0 flex-col p-4 sm:p-5">
+        <div className="mb-3">
+          <h2 className="text-lg font-semibold text-gray-800">{title}</h2>
+        </div>
+
         {loading ? (
-          <p className="my-auto w-full text-center text-sm text-gray-500">
+          <p className="my-auto w-full py-8 text-center text-sm text-gray-500">
             Memuat grafik...
           </p>
         ) : total === 0 ? (
-          <p className="my-auto w-full text-center text-sm text-gray-500">
+          <p className="my-auto w-full py-8 text-center text-sm text-gray-500">
             Belum ada data.
           </p>
         ) : (
-          <div className="grid w-full min-w-0 grid-cols-1 items-center gap-4 @sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-            {/* Grafik pie */}
-            <div className="relative mx-auto h-52 w-full max-w-75 min-w-0 @sm:h-56">
-              <Pie data={data} options={options} plugins={[ChartDataLabels]} />
+          <>
+            <div className="relative h-14 w-full min-w-0 sm:h-16">
+              <Bar data={data} options={options} plugins={[ChartDataLabels]} />
             </div>
 
-            {/* Judul dan legend */}
-            <div className="min-w-0">
-              <h2 className="mb-3 text-base font-semibold text-gray-800">
-                {title}
-              </h2>
-
-              <ul className="grid max-h-52 grid-cols-2 gap-x-4 gap-y-2.5 overflow-y-auto pr-1">
-                {entries.map(([label], index) => (
-                  <li
-                    key={label}
-                    className="flex min-w-0 items-center gap-2 text-sm"
+            <ul className="mt-3 grid min-w-0 grid-cols-2 gap-x-3 gap-y-2">
+              {entries.map(([label, count], index) => (
+                <li key={label} className="flex min-w-0 items-center gap-2">
+                  <span
+                    className="size-2.5 shrink-0 rounded-[3px]"
+                    style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                  />
+                  <span
+                    className="min-w-0 flex-1 truncate text-xs text-gray-700"
+                    title={label}
                   >
-                    <span
-                      className="size-3 shrink-0 rounded-sm"
-                      style={{
-                        backgroundColor: COLORS[index % COLORS.length],
-                      }}
-                    />
-
-                    <span
-                      className="min-w-0 truncate text-gray-700"
-                      title={label}
-                    >
-                      {label}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
+                    {label}
+                  </span>
+                  <span className="shrink-0 text-xs font-medium tabular-nums text-gray-600">
+                    {formatPercent(count, total)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </div>
     </div>

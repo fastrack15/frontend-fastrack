@@ -564,11 +564,16 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
       const matchTemuan =
         !filterTemuan || temuanKey(row.temuan) === filterTemuan;
 
+      const recommendation = String(row.rekomendasi ?? "")
+        .trim()
+        .toLowerCase();
+
       const matchRecommendation =
         filterRecommendation === "include" ||
-        String(row.rekomendasi ?? "")
-          .trim()
-          .toLowerCase() !== "bukan defect";
+        (filterRecommendation === "exclude" &&
+          recommendation !== "bukan defect") ||
+        (filterRecommendation === "testing" &&
+          recommendation === "bukan defect");
 
       const matchKoordinat =
         !filterKoordinat ||
@@ -1103,6 +1108,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
             >
               <option value="include">Include Testing</option>
               <option value="exclude">Exclude Testing</option>
+              <option value="testing">Testing</option>
             </FilterSelect>
             <FilterSelect
               id="filterSchedule"
