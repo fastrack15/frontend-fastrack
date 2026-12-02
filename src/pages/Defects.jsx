@@ -39,13 +39,41 @@ setWorkerUrl(workerUrl);
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const DEFAULT_CENTER = [106.8456, -6.2088];
 
-// Jarak peta ke tepi bawah layar (sama dengan padding halaman di layar >= md).
+const getWeatherDescription = (code) => {
+  if (code === 0) return "Cerah";
+  if ([1, 2].includes(code)) return "Cerah berawan";
+  if (code === 3) return "Berawan";
+  if ([45, 48].includes(code)) return "Berkabut";
+  if ([51, 53, 55, 56, 57].includes(code)) return "Gerimis";
+  if ([61, 63, 65, 66, 67].includes(code)) return "Hujan";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "Salju";
+  if ([80, 81, 82].includes(code)) return "Hujan lokal";
+  if ([95, 96, 99].includes(code)) return "Badai petir";
+  return "Kondisi tidak diketahui";
+};
+
+const getWeatherIcon = (code, isDay) => {
+  if ([95, 96, 99].includes(code)) return "fa-cloud-bolt";
+
+  if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+    return "fa-cloud-rain";
+  }
+
+  if ([45, 48].includes(code)) return "fa-smog";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "fa-snowflake";
+  if (code === 0) return isDay ? "fa-sun" : "fa-moon";
+  if ([1, 2].includes(code)) return isDay ? "fa-cloud-sun" : "fa-cloud-moon";
+
+  return "fa-cloud";
+};
+
+// Jarak peta ke tepi bawah layar.
 const MAP_BOTTOM_GAP = 24;
 
-// Zoom maksimal saat klik kluster agar peta tidak masuk terlalu dalam.
+// Zoom maksimal saat klik kluster.
 const MAX_FOCUS_ZOOM = 18;
 
-// Membuat gelembung angka untuk kluster. Ukurannya membesar mengikuti jumlah.
+// Membuat gelembung angka untuk kluster.
 function createClusterElement(count) {
   const size = count < 10 ? 36 : count < 100 ? 44 : 54;
   const element = document.createElement("button");
@@ -53,6 +81,7 @@ function createClusterElement(count) {
   element.type = "button";
   element.textContent = count.toLocaleString("id-ID");
   element.title = `${count} data defect. Klik untuk memperbesar`;
+
   element.setAttribute(
     "aria-label",
     `${count} data defect, klik untuk memperbesar`,
@@ -80,7 +109,7 @@ function createClusterElement(count) {
   return element;
 }
 
-// Nama lokasi diambil dari kolom sta; caption hanya cadangan untuk data lama.
+// Nama lokasi diambil dari kolom sta.
 function getLocationName(row) {
   const sta = String(row.sta ?? "").trim();
 
@@ -125,7 +154,7 @@ function getCoordinates(row) {
   return { latitude, longitude };
 }
 
-// Koordinat yang memiliki key sama akan digabung menjadi satu marker.
+// Koordinat yang memiliki key sama akan digabung.
 function getCoordinateKey({ latitude, longitude }) {
   return `${latitude.toFixed(6)},${longitude.toFixed(6)}`;
 }
@@ -133,15 +162,15 @@ function getCoordinateKey({ latitude, longitude }) {
 function Defects() {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
-  const markersRef = useRef(new Map()); // key -> Marker (kluster atau titik)
-  const clusterIndexRef = useRef(null); // indeks Supercluster
-  const locationsRef = useRef(new Map()); // locKey -> { coordinates, defects }
+  const markersRef = useRef(new Map());
+  const clusterIndexRef = useRef(null);
+  const locationsRef = useRef(new Map());
   const wrapperRef = useRef(null);
-  const lastFitKeyRef = useRef(null); // filter terakhir yang sudah di-zoom otomatis
+  const lastFitKeyRef = useRef(null);
+
   const [mapHeight, setMapHeight] = useState(null);
 
-  // Hitung tinggi peta dari posisi aslinya di halaman, sehingga selalu
-  // sampai ke bawah layar (tidak bergantung pada tinggi header, zoom browser, dll).
+  // Menghitung tinggi peta berdasarkan posisi halaman.
   useLayoutEffect(() => {
     const updateHeight = () => {
       const wrapper = wrapperRef.current;
@@ -154,13 +183,15 @@ function Defects() {
     };
 
     updateHeight();
+
     window.addEventListener("resize", updateHeight);
 
-    return () => window.removeEventListener("resize", updateHeight);
+    return () => {
+      window.removeEventListener("resize", updateHeight);
+    };
   }, []);
 
-  // Template memberi <main> min-height: 100vh, yang membuat halaman ini
-  // bisa di-scroll sedikit dan menyisakan ruang kosong di bawah peta.
+  // Menghilangkan min-height dari main pada halaman peta.
   useEffect(() => {
     const main = document.getElementById("main-content");
 
@@ -177,12 +208,23 @@ function Defects() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
   const [mapReady, setMapReady] = useState(false);
+
+  const [mapCenter, setMapCenter] = useState({
+    latitude: DEFAULT_CENTER[1],
+    longitude: DEFAULT_CENTER[0],
+  });
+
+  const [weather, setWeather] = useState(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState("");
+
   const [panelOpen, setPanelOpen] = useState(
     () => typeof window === "undefined" || window.innerWidth >= 768,
   );
 
-  // Urutan filter: Ruas -> Kegiatan -> Lokasi
+  // Filter Ruas -> Kegiatan -> Lokasi.
   const [selectedRuas, setSelectedRuas] = useState("");
   const [selectedActivity, setSelectedActivity] = useState("");
   const [selectedLocation, setSelectedLocation] = useState("");
@@ -190,7 +232,7 @@ function Defects() {
   const [selectedDefect, setSelectedDefect] = useState(null);
   const [selectedDefectGroup, setSelectedDefectGroup] = useState([]);
 
-  // Ambil data dari backend secara berkala tanpa reload halaman.
+  // Mengambil data defect dari backend setiap 5 detik.
   useEffect(() => {
     let active = true;
     let timerId;
@@ -207,8 +249,7 @@ function Defects() {
           const nextRows = Array.isArray(data) ? data : [];
           const signature = JSON.stringify(nextRows);
 
-          // Polling tiap 5 detik selalu menghasilkan array baru. Jika isinya sama,
-          // jangan update state agar peta tidak dibangun ulang dan tidak ter-zoom ulang.
+          // Hindari update state jika data tidak berubah.
           if (signature !== lastSignature) {
             lastSignature = signature;
             setRows(nextRows);
@@ -238,7 +279,70 @@ function Defects() {
     };
   }, []);
 
-  // Inisialisasi peta.
+  // Mengambil informasi cuaca Open-Meteo berdasarkan titik tengah peta.
+  useEffect(() => {
+    if (
+      !mapReady ||
+      !Number.isFinite(mapCenter.latitude) ||
+      !Number.isFinite(mapCenter.longitude)
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const timer = setTimeout(async () => {
+      setWeatherLoading(true);
+      setWeatherError("");
+
+      const params = new URLSearchParams({
+        latitude: mapCenter.latitude.toFixed(4),
+        longitude: mapCenter.longitude.toFixed(4),
+        current:
+          "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m",
+        timezone: "auto",
+      });
+
+      try {
+        const response = await fetch(
+          `https://api.open-meteo.com/v1/forecast?${params.toString()}`,
+          { signal: controller.signal },
+        );
+
+        if (!response.ok) {
+          throw new Error(`Open-Meteo mengembalikan HTTP ${response.status}`);
+        }
+
+        const result = await response.json();
+
+        if (!result.current) {
+          throw new Error("Data cuaca tidak tersedia.");
+        }
+
+        setWeather({
+          ...result.current,
+          time: result.current.time,
+          timezone: result.timezone,
+        });
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error("Gagal mengambil data cuaca:", err);
+          setWeatherError("Cuaca tidak dapat dimuat.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setWeatherLoading(false);
+        }
+      }
+    }, 500);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [mapReady, mapCenter]);
+
+  // Inisialisasi MapLibre.
   useEffect(() => {
     if (!mapContainerRef.current) return;
 
@@ -251,14 +355,27 @@ function Defects() {
     });
 
     mapRef.current = map;
+
     map.addControl(new NavigationControl(), "top-right");
+
+    // Memperbarui koordinat titik tengah peta.
+    const updateMapCenter = () => {
+      const center = map.getCenter();
+
+      setMapCenter({
+        latitude: center.lat,
+        longitude: center.lng,
+      });
+    };
 
     const handleLoad = () => {
       map.resize();
+      updateMapCenter();
       setMapReady(true);
     };
 
     map.on("load", handleLoad);
+    map.on("moveend", updateMapCenter);
 
     const resizeObserver = new ResizeObserver(() => {
       map.resize();
@@ -268,7 +385,9 @@ function Defects() {
 
     return () => {
       resizeObserver.disconnect();
+
       map.off("load", handleLoad);
+      map.off("moveend", updateMapCenter);
 
       markersRef.current.forEach((marker) => marker.remove());
       markersRef.current = new Map();
@@ -278,7 +397,7 @@ function Defects() {
     };
   }, []);
 
-  // Tambahkan nama lokasi ke setiap baris tanpa mengubah data asli.
+  // Menambahkan nama lokasi tanpa mengubah data asli.
   const normalizedRows = useMemo(
     () =>
       rows.map((row) => ({
@@ -288,7 +407,7 @@ function Defects() {
     [rows],
   );
 
-  // Tahap 1: daftar ruas unik (dari semua data).
+  // Tahap 1: daftar ruas unik.
   const ruasOptions = useMemo(() => {
     return [
       ...new Set(
@@ -299,7 +418,7 @@ function Defects() {
     ].sort((a, b) => a.localeCompare(b, "id"));
   }, [normalizedRows]);
 
-  // Data yang cocok dengan ruas terpilih.
+  // Data berdasarkan ruas terpilih.
   const ruasRows = useMemo(() => {
     if (!selectedRuas) return normalizedRows;
 
@@ -308,7 +427,7 @@ function Defects() {
     );
   }, [normalizedRows, selectedRuas]);
 
-  // Tahap 2: daftar kegiatan yang ada pada ruas terpilih.
+  // Tahap 2: daftar kegiatan berdasarkan ruas.
   const activities = useMemo(() => {
     return [
       ...new Set(
@@ -319,7 +438,7 @@ function Defects() {
     ].sort((a, b) => a.localeCompare(b, "id"));
   }, [ruasRows]);
 
-  // Data yang cocok dengan ruas dan kegiatan terpilih.
+  // Data berdasarkan ruas dan kegiatan.
   const activityRows = useMemo(() => {
     if (!selectedActivity) return ruasRows;
 
@@ -328,7 +447,7 @@ function Defects() {
     );
   }, [ruasRows, selectedActivity]);
 
-  // Tahap 3: daftar lokasi untuk ruas dan kegiatan terpilih.
+  // Tahap 3: daftar lokasi berdasarkan ruas dan kegiatan.
   const locationOptions = useMemo(() => {
     if (!selectedRuas || !selectedActivity) return [];
 
@@ -342,7 +461,6 @@ function Defects() {
   }, [activityRows, selectedRuas, selectedActivity]);
 
   // Data yang akan ditampilkan pada peta.
-  // Jika lokasi dipilih, peta hanya menampilkan titik lokasi tersebut.
   const displayedRows = useMemo(() => {
     if (!selectedLocation) return activityRows;
 
@@ -356,31 +474,33 @@ function Defects() {
     setSelectedLocation("");
   };
 
-  // Reset lokasi ketika kegiatan berubah (ruas tetap).
+  // Reset lokasi ketika kegiatan berubah.
   const handleActivityChange = (value) => {
     setSelectedActivity(value);
     setSelectedLocation("");
   };
 
-  // Hapus seluruh filter.
+  // Reset seluruh filter.
   const resetFilters = () => {
     setSelectedRuas("");
     setSelectedActivity("");
     setSelectedLocation("");
   };
 
-  // Hitung jumlah data dan lokasi unik pada hasil filter.
+  // Jumlah data dengan koordinat valid.
   const validCoordinateCount = useMemo(
     () => displayedRows.filter((row) => getCoordinates(row)).length,
     [displayedRows],
   );
 
+  // Jumlah titik lokasi unik.
   const uniqueLocationCount = useMemo(
     () =>
       new Set(
         displayedRows
           .map((row) => {
             const coordinates = getCoordinates(row);
+
             return coordinates ? getCoordinateKey(coordinates) : null;
           })
           .filter(Boolean),
@@ -388,8 +508,7 @@ function Defects() {
     [displayedRows],
   );
 
-  // Gambar marker/kluster sesuai area dan zoom peta saat ini.
-  // Marker dipakai ulang (cache) agar tidak berkedip saat peta digeser.
+  // Menggambar marker dan kluster.
   const renderMarkers = useCallback(() => {
     const map = mapRef.current;
     const index = clusterIndexRef.current;
@@ -397,6 +516,7 @@ function Defects() {
     if (!map || !index) return;
 
     const [[west, south], [east, north]] = map.getBounds().toArray();
+
     const items = index.getClusters(
       [west, south, east, north],
       Math.floor(map.getZoom()),
@@ -407,6 +527,7 @@ function Defects() {
 
     items.forEach((item) => {
       const [longitude, latitude] = item.geometry.coordinates;
+
       const {
         cluster,
         cluster_id: clusterId,
@@ -415,6 +536,7 @@ function Defects() {
       } = item.properties;
 
       const key = cluster ? `c:${clusterId}:${defectCount}` : `p:${locKey}`;
+
       visibleKeys.add(key);
 
       if (cache.has(key)) return;
@@ -422,7 +544,7 @@ function Defects() {
       let marker;
 
       if (cluster) {
-        // Kluster: klik untuk zoom ke level tempat titik-titiknya terpisah.
+        // Marker kluster.
         const element = createClusterElement(defectCount);
 
         element.addEventListener("click", () => {
@@ -438,16 +560,21 @@ function Defects() {
 
         marker = new Marker({ element });
       } else {
-        // Titik tunggal (satu koordinat, bisa memuat beberapa defect).
+        // Marker untuk satu koordinat.
         const defects = locationsRef.current.get(locKey)?.defects ?? [];
 
-        marker = new Marker({ anchor: "bottom", color: "#dc3545" });
+        marker = new Marker({
+          anchor: "bottom",
+          color: "#dc3545",
+        });
 
         const element = marker.getElement();
+
         element.title =
           defects.length > 1
             ? `${defects.length} data defect`
             : "Lihat dokumentasi defect";
+
         element.setAttribute(
           "aria-label",
           `Lihat ${defects.length} data defect`,
@@ -468,7 +595,7 @@ function Defects() {
       cache.set(key, marker);
     });
 
-    // Hapus marker yang tidak lagi terlihat pada tampilan ini.
+    // Hapus marker yang tidak terlihat.
     cache.forEach((marker, key) => {
       if (!visibleKeys.has(key)) {
         marker.remove();
@@ -477,7 +604,7 @@ function Defects() {
     });
   }, []);
 
-  // Bangun ulang indeks kluster setiap kali hasil filter berubah.
+  // Membangun ulang indeks kluster ketika hasil filter berubah.
   useEffect(() => {
     const map = mapRef.current;
 
@@ -504,12 +631,15 @@ function Defects() {
 
     locationsRef.current = groupedLocations;
 
-    // Satu fitur per koordinat; defectCount dijumlahkan di tiap kluster.
     const index = new Supercluster({
-      radius: 60, // jarak (px) antar titik agar digabung
-      maxZoom: 16, // di atas zoom ini semua titik tampil terpisah
+      radius: 60,
+      maxZoom: 16,
       minPoints: 2,
-      map: (props) => ({ defectCount: props.defectCount }),
+
+      map: (props) => ({
+        defectCount: props.defectCount,
+      }),
+
       reduce: (accumulated, props) => {
         accumulated.defectCount += props.defectCount;
       },
@@ -519,7 +649,10 @@ function Defects() {
       Array.from(groupedLocations.entries()).map(
         ([key, { coordinates, defects }]) => ({
           type: "Feature",
-          properties: { locKey: key, defectCount: defects.length },
+          properties: {
+            locKey: key,
+            defectCount: defects.length,
+          },
           geometry: {
             type: "Point",
             coordinates: [coordinates.longitude, coordinates.latitude],
@@ -530,15 +663,15 @@ function Defects() {
 
     clusterIndexRef.current = index;
 
-    // Data berubah: buang marker lama, lalu gambar ulang.
+    // Bersihkan marker lama.
     markersRef.current.forEach((marker) => marker.remove());
     markersRef.current.clear();
+
     renderMarkers();
 
-    // Zoom otomatis mengikuti titik hasil filter. Hanya dilakukan saat pilihan filter
-    // berubah (atau saat data pertama kali tersedia), bukan setiap data di-refresh,
-    // supaya posisi dan zoom peta yang sedang dipakai user tidak berpindah sendiri.
+    // Zoom otomatis mengikuti hasil filter.
     const locations = Array.from(groupedLocations.values());
+
     const fitKey = `${selectedRuas}|${selectedActivity}|${selectedLocation}`;
 
     if (locations.length === 0) {
@@ -580,7 +713,7 @@ function Defects() {
     selectedLocation,
   ]);
 
-  // Perbarui kluster setiap kali peta selesai digeser atau di-zoom.
+  // Perbarui kluster ketika peta selesai digeser atau di-zoom.
   useEffect(() => {
     const map = mapRef.current;
 
@@ -598,16 +731,15 @@ function Defects() {
   };
 
   return (
-    // Kontainer peta HARUS punya tinggi eksplisit: peta (position: absolute)
-    // runtuh menjadi 0px jika induknya tidak punya tinggi.
     <div
       ref={wrapperRef}
       className="relative overflow-hidden rounded-2xl border border-gray-200"
       style={{
-        height: mapHeight ?? "calc(100vh - 140px)", // cadangan sebelum diukur
+        height: mapHeight ?? "calc(100vh - 140px)",
         minHeight: 420,
       }}
     >
+      {/* Kontainer peta */}
       <div
         ref={mapContainerRef}
         style={{
@@ -617,6 +749,96 @@ function Defects() {
           height: "100%",
         }}
       />
+
+      {/* Informasi cuaca berdasarkan titik tengah peta */}
+      <div className="absolute top-2 right-14 z-[2] w-56 rounded-xl border border-gray-200 bg-white/95 p-3 shadow-theme-lg backdrop-blur-sm sm:w-64">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-gray-800">Cuaca Saat Ini</p>
+
+          <i
+            className="fa-solid fa-cloud-sun text-lg text-amber-500"
+            aria-hidden="true"
+          />
+        </div>
+
+        {weatherLoading && !weather ? (
+          <p className="mt-2 text-xs text-gray-500">
+            Memuat informasi cuaca...
+          </p>
+        ) : weatherError && !weather ? (
+          <p className="mt-2 text-xs text-red-500">{weatherError}</p>
+        ) : weather ? (
+          <>
+            <div className="mt-2 flex items-center gap-3">
+              <i
+                className={`fa-solid ${getWeatherIcon(
+                  weather.weather_code,
+                  weather.is_day,
+                )} w-8 text-center text-3xl text-sky-600`}
+                aria-hidden="true"
+              />
+
+              <div>
+                <p className="text-2xl font-semibold leading-none text-gray-900">
+                  {Math.round(weather.temperature_2m)}°C
+                </p>
+
+                <p className="mt-1 text-xs text-gray-600">
+                  {getWeatherDescription(weather.weather_code)}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-gray-100 pt-2 text-xs">
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-gray-500">Terasa</span>
+                <span className="font-medium text-gray-700">
+                  {Math.round(weather.apparent_temperature)}°C
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-gray-500">Kelembapan</span>
+                <span className="font-medium text-gray-700">
+                  {weather.relative_humidity_2m}%
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-gray-500">Angin</span>
+                <span className="font-medium text-gray-700">
+                  {weather.wind_speed_10m} km/j
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-gray-500">Hujan</span>
+                <span className="font-medium text-gray-700">
+                  {weather.precipitation} mm
+                </span>
+              </div>
+            </div>
+
+            <p
+              className="mt-2 truncate text-[10px] text-gray-400"
+              title={`${mapCenter.latitude.toFixed(4)}, ${mapCenter.longitude.toFixed(4)}`}
+            >
+              Titik peta: {mapCenter.latitude.toFixed(4)},{" "}
+              {mapCenter.longitude.toFixed(4)}
+            </p>
+
+            {weatherLoading && (
+              <p className="mt-1 text-[10px] text-gray-400">
+                Memperbarui cuaca...
+              </p>
+            )}
+          </>
+        ) : (
+          <p className="mt-2 text-xs text-gray-500">
+            Informasi cuaca belum tersedia.
+          </p>
+        )}
+      </div>
 
       {/* Panel informasi dan filter */}
       <div className="absolute top-3 left-3 z-[2] flex max-h-[calc(100%-1.5rem)] w-[calc(100%-4.75rem)] sm:w-[360px] flex-col rounded-xl bg-white shadow-theme-lg">
@@ -646,7 +868,9 @@ function Defects() {
             onClick={() => setPanelOpen((open) => !open)}
           >
             <i
-              className={`fa-solid ${panelOpen ? "fa-chevron-up" : "fa-sliders"}`}
+              className={`fa-solid ${
+                panelOpen ? "fa-chevron-up" : "fa-sliders"
+              }`}
               aria-hidden="true"
             />
           </button>
@@ -664,7 +888,7 @@ function Defects() {
             </div>
           )}
 
-          {/* Filter ruas: tampil awal */}
+          {/* Filter ruas */}
           <div>
             <label htmlFor="filterRuas" className={labelClass}>
               Ruas
@@ -687,7 +911,7 @@ function Defects() {
             </select>
           </div>
 
-          {/* Filter kegiatan: tampil setelah ruas dipilih */}
+          {/* Filter kegiatan */}
           {selectedRuas && (
             <div>
               <label htmlFor="filterActivity" className={labelClass}>
@@ -712,7 +936,7 @@ function Defects() {
             </div>
           )}
 
-          {/* Daftar lokasi muncul setelah ruas dan kegiatan dipilih */}
+          {/* Daftar lokasi */}
           {selectedRuas && selectedActivity && (
             <div>
               <p className={labelClass}>Lokasi ({locationOptions.length})</p>
@@ -730,6 +954,7 @@ function Defects() {
                     />
                     All Location
                   </button>
+
                   {locationOptions.map((location) => (
                     <button
                       key={location}
@@ -754,6 +979,7 @@ function Defects() {
                         }`}
                         aria-hidden="true"
                       />
+
                       <span className="min-w-0 wrap-anywhere">
                         {locationSetting(location)}
                       </span>
@@ -768,6 +994,7 @@ function Defects() {
             </div>
           )}
 
+          {/* Tombol reset */}
           <button
             type="button"
             className={`${btnOutline} w-full`}
@@ -785,7 +1012,7 @@ function Defects() {
         </div>
       </div>
 
-      {/* Modal pilihan untuk beberapa defect pada koordinat sama */}
+      {/* Modal pilihan beberapa defect pada koordinat sama */}
       {selectedDefectGroup.length > 0 && (
         <Modal
           labelledBy="defectGroupTitle"
@@ -841,7 +1068,7 @@ function Defects() {
         </Modal>
       )}
 
-      {/* Modal dokumentasi tanpa peta */}
+      {/* Modal dokumentasi defect */}
       <DefectPhotosModal
         defect={selectedDefect}
         onClose={() => setSelectedDefect(null)}
