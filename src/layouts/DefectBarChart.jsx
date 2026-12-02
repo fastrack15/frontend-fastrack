@@ -46,7 +46,11 @@ function DefectBarChart({ rows = [], loading = false }) {
         data: counts,
         backgroundColor: (context) => {
           const categories = CATEGORIES[context.dataIndex];
-          return categories.jalur === "Jalur A" ? "#14c900" : "#ef4444";
+          return categories.lingkup === "Highway"
+            ? "#2F3585"
+            : categories.lingkup === "Struktur"
+              ? "#075BF6"
+              : "#7ECEFD";
         },
         borderRadius: 5,
         maxBarThickness: 35,
