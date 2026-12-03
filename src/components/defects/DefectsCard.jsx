@@ -1126,9 +1126,9 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
               value={filterPhotoApproved}
               onChange={withClearSelection(setFilterPhotoApproved)}
             >
-              <option value="">Photo Approved</option>
-              <option value="ada">Ada</option>
-              <option value="tidak-ada">Tidak Ada</option>
+              <option value="">Waiting Approved</option>
+              <option value="ada">Iya</option>
+              <option value="tidak-ada">Tidak</option>
             </FilterSelect>
           </div>
 
@@ -1157,10 +1157,7 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
               </>
             )}
             <button type="button" className={btnDanger} onClick={resetFilters}>
-              <i
-                className="fa-solid fa-x"
-                aria-hidden="true"
-              ></i>
+              <i className="fa-solid fa-x" aria-hidden="true"></i>
               Filter
             </button>
 
