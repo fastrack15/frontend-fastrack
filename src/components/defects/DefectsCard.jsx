@@ -1158,10 +1158,10 @@ function DefectsCard({ onFilteredRowsChange, onRuasKegiatanChange }) {
             )}
             <button type="button" className={btnDanger} onClick={resetFilters}>
               <i
-                className="fa-solid fa-arrow-rotate-left"
+                className="fa-solid fa-x"
                 aria-hidden="true"
               ></i>
-              Reset
+              Filter
             </button>
 
             <button
