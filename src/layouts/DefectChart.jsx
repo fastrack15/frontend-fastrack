@@ -146,21 +146,7 @@ function DefectChart({
           },
         },
         datalabels: {
-          color: "#ffffff",
-          anchor: "center",
-          align: "center",
-          clamp: true,
-          clip: true,
-          font: { weight: "600", size: 10 },
-          formatter: (value, context) => {
-            return value >= 8
-              ? `${context.dataset.label}: ${value.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
-              : "";
-          },
-          display: (context) => {
-            const value = context.dataset.data[context.dataIndex] ?? 0;
-            return total > 0 && value >= 8;
-          },
+          display: false,
         },
       },
     }),

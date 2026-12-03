@@ -33,6 +33,7 @@ import {
   label as labelClass,
 } from "../components/ui/styles";
 import { locationSetting } from "../utils/locationSetting";
+import { addTraseLayers } from "../utils/addTraseLayers";
 
 setWorkerUrl(workerUrl);
 
@@ -369,6 +370,8 @@ function Defects() {
     };
 
     const handleLoad = () => {
+      // Tampilkan seluruh trase GeoJSON, tidak mengikuti filter defect.
+      addTraseLayers(map);
       map.resize();
       updateMapCenter();
       setMapReady(true);

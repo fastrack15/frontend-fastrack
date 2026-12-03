@@ -9,6 +9,7 @@ import {
 
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { addTraseLayers } from "../../utils/addTraseLayers";
 
 // Konfigurasi worker untuk Vite + MapLibre GL JS v6
 setWorkerUrl(workerUrl);
@@ -76,6 +77,8 @@ function DefectLocationMap({ latitude, longitude }) {
     modalElement?.addEventListener("shown.bs.modal", handleModalShown);
 
     map.once("load", () => {
+      // Gunakan daftar trase yang sama dengan peta utama.
+      addTraseLayers(map);
       map.resize();
     });
 
