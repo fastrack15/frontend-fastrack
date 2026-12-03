@@ -5,7 +5,7 @@ const MOBILE_BREAKPOINT = 992;
 
 export default function useSidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
 
   useEffect(() => {
     document.body.classList.toggle("sidebar-open", mobileOpen);
