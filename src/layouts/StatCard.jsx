@@ -34,7 +34,9 @@ function StatCard({
   const tone = TONES[color] ?? TONES.c1;
 
   return (
-    <article className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs">
+    <article
+      className={`relative min-w-0 rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs ${hideValue ? "min-h-[142px]" : ""}`}
+    >
       <span
         className={`flex size-10 items-center justify-center rounded-xl ${tone.icon}`}
       >
@@ -52,7 +54,7 @@ function StatCard({
           </p>
         )}
         <span
-          className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${tone.badge}`}
+          className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${tone.badge} ${hideValue ? "absolute bottom-4 right-4" : ""}`}
         >
           {loading ? "..." : `${percentage}%`}
         </span>
