@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
   BarElement,
   CategoryScale,
@@ -7,7 +7,6 @@ import {
   Tooltip,
   Title,
 } from "chart.js";
-import ChartDataLabels from "chartjs-plugin-datalabels";
 import { Bar } from "react-chartjs-2";
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Title);
@@ -34,30 +33,40 @@ const COLORS = [
 const toTitleCase = (text) =>
   text.replace(/\S+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1));
 
-function groupByType(rows, field, maxSlices) {
-  const counts = new Map();
+function normalizeCategory(value) {
+  const raw = String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return raw === "" || raw === "-" ? "tidak diketahui" : raw.toLowerCase();
+}
 
-  rows.forEach((row) => {
-    const raw = String(row?.[field] ?? "")
-      .replace(/\s+/g, " ")
-      .trim();
+// Hitung kedua kelompok dalam satu kali iterasi. Hasilnya disimpan oleh useMemo,
+// sehingga toggle hanya memilih hasil yang sudah tersedia, bukan memproses rows lagi.
+function groupRowsByFields(rows, fields, maxSlices) {
+  const counters = Object.fromEntries(
+    fields.map((field) => [field, new Map()]),
+  );
 
-    const key =
-      raw === "" || raw === "-" ? "tidak diketahui" : raw.toLowerCase();
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  });
+  for (const row of rows) {
+    for (const field of fields) {
+      const key = normalizeCategory(row?.[field]);
+      const map = counters[field];
+      map.set(key, (map.get(key) ?? 0) + 1);
+    }
+  }
 
-  const sorted = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  const top = sorted.slice(0, maxSlices);
-  const otherTotal = sorted
-    .slice(maxSlices)
-    .reduce((sum, [, count]) => sum + count, 0);
-
-  const entries = top.map(([key, count]) => [toTitleCase(key), count]);
-  // Selalu tampilkan 15 jenis defect teratas dan satu kategori Lainnya.
-  entries.push(["Lainnya", otherTotal]);
-
-  return entries;
+  return Object.fromEntries(
+    fields.map((field) => {
+      const sorted = [...counters[field].entries()].sort((a, b) => b[1] - a[1]);
+      const top = sorted.slice(0, maxSlices);
+      const otherTotal = sorted
+        .slice(maxSlices)
+        .reduce((sum, [, count]) => sum + count, 0);
+      const entries = top.map(([key, count]) => [toTitleCase(key), count]);
+      entries.push(["Lainnya", otherTotal]);
+      return [field, entries];
+    }),
+  );
 }
 
 const formatPercent = (value, total) =>
@@ -73,16 +82,28 @@ function DefectChart({
   maxSlices = 15,
   loading = false,
 }) {
-  const entries = useMemo(
-    () => groupByType(rows, field, maxSlices),
+  const [chartMode, setChartMode] = useState("defect");
+
+  // Mode Objek mengelompokkan data menggunakan jenis_bangunan.
+  // Sumber rows tetap mengikuti seluruh filter yang diterapkan pada dashboard.
+  const activeField = chartMode === "objek" ? "jenis_bangunan" : field;
+  const activeTitle = chartMode === "objek" ? "Jenis Objek" : title;
+  const itemLabel = chartMode === "objek" ? "objek" : "defect";
+
+  const entriesByField = useMemo(
+    () => groupRowsByFields(rows, [field, "jenis_bangunan"], maxSlices),
     [rows, field, maxSlices],
   );
+  const entries = entriesByField[activeField] ?? [];
 
-  const total = entries.reduce((sum, [, count]) => sum + count, 0);
+  const total = useMemo(
+    () => entries.reduce((sum, [, count]) => sum + count, 0),
+    [entries],
+  );
 
   const data = useMemo(
     () => ({
-      labels: ["Komposisi defect"],
+      labels: [chartMode === "objek" ? "Komposisi objek" : "Komposisi defect"],
       datasets: entries.map(([label, count], index) => {
         const isFirst = index === 0;
         const isLast = index === entries.length - 1;
@@ -108,7 +129,7 @@ function DefectChart({
         };
       }),
     }),
-    [entries, total],
+    [entries, total, chartMode],
   );
 
   const options = useMemo(
@@ -116,7 +137,7 @@ function DefectChart({
       indexAxis: "y",
       responsive: true,
       maintainAspectRatio: false,
-      animation: { duration: 450 },
+      animation: { duration: 180 },
       layout: { padding: { top: 2, bottom: 2, left: 0, right: 0 } },
       scales: {
         x: {
@@ -141,7 +162,7 @@ function DefectChart({
           callbacks: {
             label: (context) => {
               const value = context.parsed.x ?? 0;
-              return ` ${context.dataset.label}: ${(context.dataset.rawCount ?? 0).toLocaleString("id-ID")} defect (${value.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)`;
+              return ` ${context.dataset.label}: ${(context.dataset.rawCount ?? 0).toLocaleString("id-ID")} ${itemLabel} (${value.toLocaleString("id-ID", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)`;
             },
           },
         },
@@ -150,14 +171,47 @@ function DefectChart({
         },
       },
     }),
-    [total],
+    [total, itemLabel],
   );
 
   return (
     <div className="h-full min-w-0 rounded-2xl border border-gray-200 bg-white shadow-theme-xs">
       <div className="flex h-full min-w-0 flex-col p-4 sm:p-5">
-        <div className="mb-3">
-          <h2 className="text-lg font-semibold text-gray-800">{title}</h2>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h2 className="min-w-0 text-lg font-semibold text-gray-800">
+            {activeTitle}
+          </h2>
+
+          <div
+            className="inline-flex shrink-0 rounded-lg bg-gray-100 p-1"
+            role="group"
+            aria-label="Pilih jenis grafik"
+          >
+            <button
+              type="button"
+              onClick={() => setChartMode("defect")}
+              aria-pressed={chartMode === "defect"}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                chartMode === "defect"
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              Defect
+            </button>
+            <button
+              type="button"
+              onClick={() => setChartMode("objek")}
+              aria-pressed={chartMode === "objek"}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                chartMode === "objek"
+                  ? "bg-white text-gray-900 shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              Objek
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -171,7 +225,7 @@ function DefectChart({
         ) : (
           <>
             <div className="relative h-14 w-full min-w-0 sm:h-16">
-              <Bar data={data} options={options} plugins={[ChartDataLabels]} />
+              <Bar data={data} options={options} />
             </div>
 
             <ul className="mt-3 grid min-w-0 grid-cols-2 gap-x-3 gap-y-2">
