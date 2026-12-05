@@ -59,6 +59,7 @@ function DefectPerformanceChart({ rows = [], loading = false }) {
       color={color}
       loading={loading}
       hideValue
+      coloredBackground
     />
   );
 }
