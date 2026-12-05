@@ -1,15 +1,5 @@
 import { useMemo } from "react";
-import {
-  BarElement,
-  CategoryScale,
-  Chart as ChartJS,
-  LinearScale,
-  Tooltip,
-} from "chart.js";
-import ChartDataLabels from "chartjs-plugin-datalabels";
-import { Bar } from "react-chartjs-2";
-
-ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
+import StatCard from "./StatCard";
 
 // Tanggal lokal YYYY-MM-DD (sama dengan filter Schedule di DefectsCard).
 function toDateKey(date) {
@@ -56,86 +46,20 @@ function calculatePerformance(rows) {
 }
 
 function DefectPerformanceChart({ rows = [], loading = false }) {
-  const { total, overdue, performance } = useMemo(
-    () => calculatePerformance(rows),
-    [rows],
-  );
-
-  const data = {
-    labels: ["Performance"],
-    datasets: [
-      {
-        label: "Performance",
-        data: [performance ?? 0],
-        backgroundColor: "#465fff",
-        borderRadius: 6,
-        maxBarThickness: 72,
-      },
-    ],
-  };
-
-  const options = {
-    responsive: true,
-    maintainAspectRatio: false,
-    layout: { padding: { top: 24 } },
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        callbacks: {
-          label: (ctx) => `${ctx.parsed.y.toFixed(2)}%`,
-        },
-      },
-      datalabels: {
-        anchor: "end",
-        align: "end",
-        color: "#1d2939",
-        font: { weight: "bold", size: 13 },
-        formatter: (value) => `${value.toFixed(2)}%`,
-      },
-    },
-    scales: {
-      y: {
-        min: 0,
-        max: 100,
-        ticks: {
-          stepSize: 25,
-          callback: (value) => `${value}%`,
-        },
-      },
-    },
-  };
-
-  const summary =
-    performance === null
-      ? "Belum ada data"
-      : `Performance ${performance.toFixed(2)}%: ${overdue} dari ${total} data melewati target`;
+  const { performance } = useMemo(() => calculatePerformance(rows), [rows]);
+  const percentage = performance === null ? "0.00" : performance.toFixed(2);
+  // Di bawah 50% gunakan warna C4; 50% ke atas gunakan warna C2.
+  const color = performance === null || performance < 50 ? "c4" : "c2";
 
   return (
-    <div className="flex h-full min-w-0 flex-col rounded-2xl border border-gray-200 bg-white p-4 shadow-theme-xs sm:p-5">
-      <h2 className="mb-3 text-center text-base font-semibold text-gray-800">
-        Performance
-      </h2>
-
-      {loading ? (
-        <p className="py-10 text-center text-sm text-gray-500">
-          Memuat grafik...
-        </p>
-      ) : performance === null ? (
-        <p className="my-auto py-10 text-center text-sm text-gray-500">
-          Belum ada data.
-        </p>
-      ) : (
-        <>
-          <div
-            className="relative min-h-40 flex-1"
-            role="img"
-            aria-label={summary}
-          >
-            <Bar data={data} options={options} plugins={[ChartDataLabels]} />
-          </div>
-        </>
-      )}
-    </div>
+    <StatCard
+      title="Performance"
+      icon="gauge"
+      percentage={percentage}
+      color={color}
+      loading={loading}
+      hideValue
+    />
   );
 }
 

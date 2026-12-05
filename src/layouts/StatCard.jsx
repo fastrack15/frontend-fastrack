@@ -22,7 +22,15 @@ const TONES = {
   },
 };
 
-function StatCard({ title, percentage, value, loading, color, icon }) {
+function StatCard({
+  title,
+  percentage,
+  value,
+  loading,
+  color,
+  icon,
+  hideValue = false,
+}) {
   const tone = TONES[color] ?? TONES.c1;
 
   return (
@@ -35,14 +43,18 @@ function StatCard({ title, percentage, value, loading, color, icon }) {
 
       <p className="mt-3 text-sm text-gray-500">{title}</p>
 
-      <div className="mt-1 flex flex-wrap items-end justify-between gap-x-2 gap-y-1">
-        <p className="text-2xl font-semibold tabular-nums text-gray-800">
-          {loading ? "..." : value}
-        </p>
+      <div
+        className={`mt-1 flex flex-wrap items-end gap-x-2 gap-y-1 ${hideValue ? "justify-start" : "justify-between"}`}
+      >
+        {!hideValue && (
+          <p className="text-2xl font-semibold tabular-nums text-gray-800">
+            {loading ? "..." : value}
+          </p>
+        )}
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-medium tabular-nums ${tone.badge}`}
         >
-          {percentage}%
+          {loading ? "..." : `${percentage}%`}
         </span>
       </div>
     </article>

@@ -87,7 +87,7 @@ function Dashboard() {
 
   return (
     <div className="space-y-4 md:space-y-6">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-5 md:gap-6">
+      <div className="grid grid-cols-2 gap-4 md:grid-cols-3 md:gap-6 2xl:grid-cols-6">
         <StatCard
           title="Total Defect"
           value={stats.total_data}
@@ -128,10 +128,10 @@ function Dashboard() {
           color={"c2"}
           icon="circle-check"
         />
+        <DefectPerformanceChart rows={chartRows} />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[200px_minmax(0,1fr)] md:gap-6 xl:grid-cols-[220px_minmax(0,1.2fr)_minmax(0,1fr)]">
-        <DefectPerformanceChart rows={chartRows} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] md:gap-6">
         <DefectBarChart rows={chartRows} />
         <DefectChart rows={chartRows} />
       </div>
