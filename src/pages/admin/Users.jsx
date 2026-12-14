@@ -273,16 +273,6 @@ function Users() {
           <h2 className="font-semibold text-gray-900">
             {editingId ? "Edit User" : "Buat User Baru"}
           </h2>
-
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-sm font-medium text-gray-500 hover:text-gray-800"
-            >
-              Batal edit
-            </button>
-          )}
         </div>
 
         <div className="grid gap-4 md:grid-cols-2">
@@ -420,6 +410,11 @@ function Users() {
           {!editingId && (
             <button type="button" onClick={resetForm} className={btnOutline}>
               Reset
+            </button>
+          )}
+          {editingId && (
+            <button type="button" onClick={resetForm} className={btnDanger}>
+              Batal edit
             </button>
           )}
         </div>

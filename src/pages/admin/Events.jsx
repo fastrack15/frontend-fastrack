@@ -254,16 +254,6 @@ function Events() {
           <h2 className="font-semibold text-gray-900">
             {editingSecretId ? "Edit Event" : "Buat Event Baru"}
           </h2>
-
-          {editingSecretId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-sm font-medium text-gray-500 hover:text-gray-800"
-            >
-              Batal edit
-            </button>
-          )}
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
@@ -358,6 +348,11 @@ function Events() {
           {!editingSecretId && (
             <button type="button" onClick={resetForm} className={btnOutline}>
               Reset
+            </button>
+          )}
+          {editingSecretId && (
+            <button type="button" onClick={resetForm} className={btnDanger}>
+              Batal edit
             </button>
           )}
         </div>
