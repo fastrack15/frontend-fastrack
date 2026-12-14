@@ -22,6 +22,10 @@ export async function permanentlyDeleteDefect(dataId) {
   );
 }
 
+export async function deleteAllDeletedDefects() {
+  return unwrap(await api.delete("/admin/restore"));
+}
+
 export async function getRuasOptions() {
   return unwrap(await api.get("/admin/ruas"));
 }

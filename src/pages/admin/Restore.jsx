@@ -3,6 +3,7 @@ import Swal from "sweetalert2";
 import {
   getDeletedDefects,
   permanentlyDeleteDefect,
+  deleteAllDeletedDefects,
   restoreDefect,
 } from "../../services/adminServices";
 import {
@@ -179,95 +180,62 @@ function Restore() {
 
   // Hapus semua data dalam daftar Restore.
   const handleDeleteAll = async () => {
-    // Mengambil seluruh rows, bukan hanya halaman atau hasil pencarian.
-    const targets = [...rows];
+    if (!rows.length) return;
 
-    if (!targets.length) return;
-
-    const result = await Swal.fire({
+    const confirmation = await Swal.fire({
       icon: "warning",
       title: "Hapus semua data restore?",
       html: `
-        Sebanyak <b>${targets.length} data</b> beserta seluruh
-        foto defect, progress, perbaikan, dan foto pending approval
-        akan dihapus permanen.
-        <br/><br/>
-        Tindakan ini tidak dapat dibatalkan.
-      `,
+      Sebanyak <b>${rows.length} data</b> beserta foto terkait
+      akan dihapus permanen.
+      <br/><br/>
+      Tindakan ini tidak dapat dibatalkan.
+    `,
       input: "text",
-      inputPlaceholder: "Ketik HAPUS SEMUA untuk konfirmasi",
+      inputPlaceholder: "Ketik HAPUS SEMUA",
       showCancelButton: true,
       confirmButtonText: "Hapus Semua",
       cancelButtonText: "Batal",
       confirmButtonColor: "#d92d20",
-      preConfirm: (value) =>
-        value === "HAPUS SEMUA" ||
-        (Swal.showValidationMessage("Ketik HAPUS SEMUA untuk melanjutkan."),
-        false),
+      preConfirm: (value) => {
+        if (value !== "HAPUS SEMUA") {
+          Swal.showValidationMessage("Ketik HAPUS SEMUA untuk melanjutkan.");
+          return false;
+        }
+        return true;
+      },
     });
 
-    if (!result.isConfirmed) return;
+    if (!confirmation.isConfirmed) return;
 
     setDeletingAll(true);
 
-    const deletedIds = [];
-    const failedItems = [];
+    try {
+      const result = await deleteAllDeletedDefects();
 
-    // Modal progress.
-    Swal.fire({
-      title: "Menghapus data...",
-      html: `0 dari ${targets.length} data selesai diproses.`,
-      allowOutsideClick: false,
-      allowEscapeKey: false,
-      didOpen: () => Swal.showLoading(),
-    });
-
-    // Hapus satu per satu menggunakan endpoint yang sudah ada.
-    for (let index = 0; index < targets.length; index += 1) {
-      const row = targets[index];
-
-      try {
-        await permanentlyDeleteDefect(row.data_id);
-        deletedIds.push(row.data_id);
-      } catch (error) {
-        failedItems.push({
-          dataId: row.data_id,
-          message: getErrorMessage(error),
-        });
-      }
-
-      Swal.update({
-        html: `${index + 1} dari ${targets.length} data selesai diproses.`,
-      });
-    }
-
-    // Hanya keluarkan data yang berhasil dihapus.
-    setRows((current) =>
-      current.filter((row) => !deletedIds.includes(row.data_id)),
-    );
-
-    setDeletingAll(false);
-    Swal.close();
-
-    if (failedItems.length === 0) {
-      await Swal.fire({
-        icon: "success",
-        title: "Semua data berhasil dihapus",
-        text: `${deletedIds.length} data beserta foto terkait telah dihapus permanen.`,
-      });
-    } else {
-      const failedIds = failedItems.map((item) => item.dataId).join(", ");
+      await loadRows();
 
       await Swal.fire({
-        icon: "warning",
-        title: "Penghapusan selesai sebagian",
+        icon: result.failed_count > 0 ? "warning" : "success",
+        title:
+          result.failed_count > 0
+            ? "Penghapusan selesai sebagian"
+            : "Penghapusan berhasil",
         html: `
-          ${deletedIds.length} data berhasil dihapus
-          dan ${failedItems.length} data gagal.
-          <br/><br/>
-          <b>Data gagal:</b> ${failedIds}
-        `,
+        Total data: <b>${result.total}</b><br/>
+        Berhasil: <b>${result.deleted_count}</b><br/>
+        Dilewati: <b>${result.skipped_count}</b><br/>
+        Gagal: <b>${result.failed_count}</b>
+      `,
       });
+    } catch (error) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal menghapus data",
+        text: getErrorMessage(error),
+      });
+    } finally {
+      setDeletingAll(false);
     }
   };
 
