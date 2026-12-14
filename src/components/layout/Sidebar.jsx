@@ -1,23 +1,27 @@
 import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
-import { MENU } from "./menuItems";
+import { ADMIN_PANEL_MENU, MENU } from "./menuItems";
+import { getStoredUser, logout } from "../../services/authServices";
+import { isSuperadmin } from "../../utils/permission";
 import logoMark from "../../assets/icon.png";
 import logoText from "../../assets/logo-ft.png";
-import { logout } from "../../services/authServices";
 
 function useIsActive() {
   const { pathname } = useLocation();
+
   // "/" hanya aktif jika persis "/", bukan untuk semua URL.
   return (to) => Boolean(matchPath({ path: to, end: to === "/" }, pathname));
 }
 
 const itemBase =
   "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 sb-collapsed:lg:justify-center sb-collapsed:lg:px-0";
+
 const itemActive = "bg-brand-50 text-brand-600";
 const itemIdle = "text-gray-700 hover:bg-gray-100";
 
 function SidebarLink({ item, onNavigate }) {
   const isActive = useIsActive();
-  // Menu aktif di semua path yang tercantum di matchPaths (mis. "/" dan "/defects").
+
+  // Menu aktif berdasarkan seluruh path yang terdaftar.
   const active = (item.matchPaths ?? [item.to]).some(isActive);
 
   return (
@@ -29,7 +33,11 @@ function SidebarLink({ item, onNavigate }) {
         aria-current={active ? "page" : undefined}
         className={`${itemBase} ${active ? itemActive : itemIdle}`}
       >
-        <i className={`${item.icon} w-5 shrink-0 text-center text-base`} />
+        <i
+          className={`${item.icon} w-5 shrink-0 text-center text-base`}
+          aria-hidden="true"
+        />
+
         <span className="sb-collapsed:lg:hidden">{item.label}</span>
       </Link>
     </li>
@@ -38,6 +46,10 @@ function SidebarLink({ item, onNavigate }) {
 
 function Sidebar({ onNavigate }) {
   const navigate = useNavigate();
+  const user = getStoredUser();
+
+  // Admin Panel hanya untuk superadmin.
+  const showAdminMenu = isSuperadmin(user?.role);
 
   const handleLogout = () => {
     logout();
@@ -50,6 +62,7 @@ function Sidebar({ onNavigate }) {
       id="main-sidebar"
       className="fixed inset-y-0 left-0 z-40 flex w-72.5 max-w-[85vw] -translate-x-full flex-col border-r border-gray-200 bg-white transition-[transform,width] duration-300 ease-in-out sb-open:translate-x-0 sb-open:shadow-theme-lg lg:translate-x-0 lg:shadow-none sb-collapsed:lg:w-22.5"
     >
+      {/* Header Sidebar */}
       <div className="flex h-16 items-center justify-between gap-2 border-b border-gray-200 px-5 sb-collapsed:lg:justify-center sb-collapsed:lg:px-0">
         <Link
           className="flex min-w-0 items-center gap-3 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25"
@@ -62,6 +75,7 @@ function Sidebar({ onNavigate }) {
             alt=""
             className="size-9 shrink-0 object-contain"
           />
+
           <img
             src={logoText}
             alt="Defect Monitor"
@@ -69,7 +83,7 @@ function Sidebar({ onNavigate }) {
           />
         </Link>
 
-        {/* Tombol tutup, hanya tampil di layar kecil */}
+        {/* Tombol tutup untuk layar kecil */}
         <button
           className="inline-flex size-9 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 lg:hidden"
           type="button"
@@ -80,14 +94,22 @@ function Sidebar({ onNavigate }) {
         </button>
       </div>
 
+      {/* Menu Sidebar */}
       <nav className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sb-collapsed:lg:px-3">
         <ul className="flex flex-col gap-1">
+          {/* Defect List */}
           {MENU.map((item) => (
             <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
           ))}
+
+          {/* Admin Panel - Superadmin Only */}
+          {showAdminMenu && (
+            <SidebarLink item={ADMIN_PANEL_MENU} onNavigate={onNavigate} />
+          )}
         </ul>
       </nav>
 
+      {/* Logout */}
       <div className="mt-auto border-t border-gray-200 px-4 py-4 sb-collapsed:lg:px-3">
         <button
           type="button"
@@ -99,6 +121,7 @@ function Sidebar({ onNavigate }) {
             className="fa-solid fa-right-from-bracket w-5 shrink-0 text-center text-base"
             aria-hidden="true"
           />
+
           <span className="sb-collapsed:lg:hidden">Logout</span>
         </button>
       </div>

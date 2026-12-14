@@ -1,11 +1,26 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
-import { PAGE_TABS } from "./menuItems";
+import { NavLink, useLocation } from "react-router-dom";
+import { ADMIN_PAGE_TABS, PAGE_TABS } from "./menuItems";
 import { btnIcon } from "../ui/styles";
 import { getStoredUser } from "../../services/authServices";
+import { isSuperadmin } from "../../utils/permission";
 
 function Navbar({ onToggle, mobileOpen }) {
   const [user] = useState(() => getStoredUser());
+  const { pathname } = useLocation();
+
+  // Toggle navbar hanya ditampilkan pada kelompok halaman yang sedang dibuka.
+  const isDefectPage = pathname.startsWith("/defects/");
+  const isAdminPage =
+    pathname.startsWith("/admin/") && isSuperadmin(user?.role);
+  const visibleTabs = isDefectPage
+    ? PAGE_TABS
+    : isAdminPage
+      ? ADMIN_PAGE_TABS
+      : [];
+  const tabsLabel = isDefectPage
+    ? "Navigasi Defect List"
+    : "Navigasi Admin Panel";
 
   return (
     <header className="sticky top-0 z-20 border-b border-gray-200 bg-white">
@@ -21,28 +36,30 @@ function Navbar({ onToggle, mobileOpen }) {
           <i className="fa-solid fa-bars" aria-hidden="true" />
         </button>
 
-        <nav aria-label="Halaman Defect List" className="min-w-0">
-          <div className="inline-flex rounded-lg bg-gray-100 p-0.5">
-            {PAGE_TABS.map((tab) => (
-              <NavLink
-                key={tab.to}
-                to={tab.to}
-                end={tab.end}
-                aria-label={tab.label}
-                className={({ isActive }) =>
-                  `inline-flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 ${
-                    isActive
-                      ? "bg-white text-gray-900 shadow-theme-xs"
-                      : "text-gray-500 hover:text-gray-700"
-                  }`
-                }
-              >
-                <i className={tab.icon} aria-hidden="true" />
-                <span className="hidden min-[360px]:inline">{tab.label}</span>
-              </NavLink>
-            ))}
-          </div>
-        </nav>
+        {visibleTabs.length > 0 && (
+          <nav aria-label={tabsLabel} className="min-w-0">
+            <div className="inline-flex max-w-full flex-wrap rounded-lg bg-gray-100 p-0.5">
+              {visibleTabs.map((tab) => (
+                <NavLink
+                  key={tab.to}
+                  to={tab.to}
+                  end={tab.end}
+                  aria-label={tab.label}
+                  className={({ isActive }) =>
+                    `inline-flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 ${
+                      isActive
+                        ? "bg-white text-gray-900 shadow-theme-xs"
+                        : "text-gray-500 hover:text-gray-700"
+                    }`
+                  }
+                >
+                  <i className={tab.icon} aria-hidden="true" />
+                  <span className="hidden min-[360px]:inline">{tab.label}</span>
+                </NavLink>
+              ))}
+            </div>
+          </nav>
+        )}
 
         <div className="ml-auto flex min-w-0 items-center gap-2.5 rounded-full border border-gray-200 bg-white py-1 pl-1.5 pr-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600">
