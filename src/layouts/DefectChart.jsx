@@ -8,6 +8,7 @@ import {
   Title,
 } from "chart.js";
 import { Bar } from "react-chartjs-2";
+ChartJS.defaults.font.family = '"Barlow", sans-serif';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Title);
 
