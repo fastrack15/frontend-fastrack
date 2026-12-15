@@ -231,9 +231,7 @@ function Events() {
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-brand-600">Admin Panel</p>
-
-          <h1 className="mt-1 text-2xl font-semibold text-gray-900">
+          <h1 className="text-2xl font-semibold text-gray-900">
             Manajemen Event
           </h1>
 

@@ -2,6 +2,7 @@ import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
 import { ADMIN_PANEL_MENU, MENU } from "./menuItems";
 import { getStoredUser, logout } from "../../services/authServices";
 import { isSuperadmin } from "../../utils/permission";
+import { hasPageAccess } from "../../utils/pageAccess";
 import logoMark from "../../assets/icon.png";
 import logoText from "../../assets/logo-ft.png";
 
@@ -49,7 +50,9 @@ function Sidebar({ onNavigate }) {
   const user = getStoredUser();
 
   // Admin Panel hanya untuk superadmin.
-  const showAdminMenu = isSuperadmin(user?.role);
+  const showDefectMenu = hasPageAccess(user, "defect list");
+  const showAdminMenu =
+    isSuperadmin(user?.role) && hasPageAccess(user, "admin panel");
 
   const handleLogout = () => {
     logout();
@@ -98,9 +101,10 @@ function Sidebar({ onNavigate }) {
       <nav className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sb-collapsed:lg:px-3">
         <ul className="flex flex-col gap-1">
           {/* Defect List */}
-          {MENU.map((item) => (
-            <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
-          ))}
+          {showDefectMenu &&
+            MENU.map((item) => (
+              <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
+            ))}
 
           {/* Admin Panel - Superadmin Only */}
           {showAdminMenu && (

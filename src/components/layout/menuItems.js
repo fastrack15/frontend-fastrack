@@ -4,20 +4,24 @@ export const MENU = [
     label: "Defect List",
     to: "/defects/dashboard",
     icon: "fa-solid fa-road-barrier",
-    matchPaths: ["/defects/dashboard", "/defects/map"],
+    matchPaths: [
+      "/defects/dashboard",
+      "/defects/map",
+      "/defects/restore",
+      "/defects/events",
+    ],
   },
 ];
 
-// Satu item Admin Panel di sidebar.
-// Navigasi halaman admin menggunakan toggle pada Navbar.
+// Admin Panel hanya memiliki halaman Users.
 export const ADMIN_PANEL_MENU = {
   label: "Admin Panel",
-  to: "/admin/restore",
+  to: "/admin/users",
   icon: "fa-solid fa-shield-halved",
-  matchPaths: ["/admin/restore", "/admin/users", "/admin/events"],
+  matchPaths: ["/admin/users"],
 };
 
-// Toggle halaman Defect List pada navbar.
+// Toggle utama Defect List untuk semua role.
 export const PAGE_TABS = [
   {
     label: "Dashboard",
@@ -29,27 +33,32 @@ export const PAGE_TABS = [
     label: "Peta Defect",
     to: "/defects/map",
     icon: "fa-solid fa-map-location-dot",
+    end: true,
   },
 ];
 
-// Toggle halaman Admin Panel pada navbar.
-export const ADMIN_PAGE_TABS = [
+// Toggle tambahan Defect List khusus superadmin.
+export const SUPERADMIN_DEFECT_TABS = [
   {
     label: "Restore",
-    to: "/admin/restore",
+    to: "/defects/restore",
     icon: "fa-solid fa-trash-arrow-up",
     end: true,
   },
   {
+    label: "Event",
+    to: "/defects/events",
+    icon: "fa-solid fa-calendar-check",
+    end: true,
+  },
+];
+
+// Toggle Admin Panel khusus superadmin.
+export const ADMIN_PAGE_TABS = [
+  {
     label: "Users",
     to: "/admin/users",
     icon: "fa-solid fa-user-plus",
-    end: true,
-  },
-  {
-    label: "Event",
-    to: "/admin/events",
-    icon: "fa-solid fa-calendar-check",
     end: true,
   },
 ];

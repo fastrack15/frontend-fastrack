@@ -8,6 +8,7 @@ import {
   input,
 } from "../../components/ui/styles";
 import { getStoredUser } from "../../services/authServices";
+import { getSelectablePages, parsePages } from "../../utils/pageAccess";
 import {
   createUser,
   deleteUser,
@@ -28,6 +29,8 @@ const emptyForm = {
   password: "",
   role: "user",
   ruas: [],
+  pages: [],
+  allPages: true,
 };
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -112,6 +115,25 @@ function Users() {
     }));
   };
 
+  const selectablePages = getSelectablePages(form.role);
+
+  const togglePage = (pageId) => {
+    setForm((current) => ({
+      ...current,
+      pages: current.pages.includes(pageId)
+        ? current.pages.filter((item) => item !== pageId)
+        : [...current.pages, pageId],
+    }));
+  };
+
+  const toggleAllPages = (checked) => {
+    setForm((current) => ({
+      ...current,
+      allPages: checked,
+      pages: checked ? [] : current.pages,
+    }));
+  };
+
   const toggleRuas = (ruas) => {
     setForm((current) => ({
       ...current,
@@ -137,6 +159,8 @@ function Users() {
       password: "",
       role: user.role ?? "user",
       ruas: parseRuas(user.ruas),
+      pages: parsePages(user.pages),
+      allPages: parsePages(user.pages).length === 0,
     });
 
     window.scrollTo({
@@ -153,12 +177,13 @@ function Users() {
       !form.fullname.trim() ||
       !form.role ||
       !form.ruas.length ||
+      (!form.allPages && !form.pages.length) ||
       (!editingId && !form.password)
     ) {
       Swal.fire({
         icon: "warning",
         title: "Form belum lengkap",
-        text: "Isi username, fullname, role, minimal satu ruas, dan password untuk user baru.",
+        text: "Isi username, fullname, role, minimal satu ruas, pilih minimal satu halaman jika akses dibatasi, dan password untuk user baru.",
       });
       return;
     }
@@ -177,6 +202,7 @@ function Users() {
       username: form.username.trim(),
       fullname: form.fullname.trim(),
       password: form.password || undefined,
+      pages: form.allPages ? [] : form.pages,
     };
 
     setSaving(true);
@@ -335,12 +361,80 @@ function Users() {
               id="admin-role"
               className={fieldClass}
               value={form.role}
-              onChange={(e) => setField("role", e.target.value)}
+              onChange={(e) => {
+                const nextRole = e.target.value;
+                const allowed = getSelectablePages(nextRole).map(
+                  (page) => page.id,
+                );
+                setForm((current) => ({
+                  ...current,
+                  role: nextRole,
+                  pages: current.pages.filter((page) => allowed.includes(page)),
+                }));
+              }}
             >
               <option value="user">User</option>
               <option value="admin">Admin</option>
             </select>
           </div>
+        </div>
+
+        {/* Pengaturan Halaman */}
+        <div className="rounded-xl border border-gray-200 p-4">
+          <div className="mb-3">
+            <h3 className="text-sm font-semibold text-gray-900">
+              Hak Akses Halaman
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Pilih halaman utama yang dapat dibuka oleh akun ini. Admin Panel
+              tetap khusus superadmin.
+            </p>
+          </div>
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg bg-gray-50 p-3 text-sm text-gray-700">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-brand-500"
+              checked={form.allPages}
+              onChange={(e) => toggleAllPages(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium">
+                Semua halaman yang diizinkan untuk role ini
+              </span>
+              <span className="mt-0.5 block text-xs text-gray-500">
+                Disimpan sebagai [] di kolom pages. Halaman khusus superadmin
+                tidak akan diberikan kepada Admin/User.
+              </span>
+            </span>
+          </label>
+          {!form.allPages && (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {selectablePages.map((page) => (
+                <label
+                  key={page.id}
+                  className="flex cursor-pointer items-start gap-2 rounded-lg border border-gray-200 p-3 text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 accent-brand-500"
+                    checked={form.pages.includes(page.id)}
+                    onChange={() => togglePage(page.id)}
+                  />
+                  <span>
+                    <span className="font-medium">{page.label}</span>
+                    <span className="mt-0.5 block text-xs text-gray-500">
+                      {page.description}
+                    </span>
+                  </span>
+                </label>
+              ))}
+              {selectablePages.length === 0 && (
+                <p className="text-sm text-gray-500">
+                  Belum ada halaman yang tersedia untuk role ini.
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Pilihan Ruas */}
@@ -440,13 +534,14 @@ function Users() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[800px] text-left text-sm">
+          <table className="w-full min-w-[950px] text-left text-sm">
             <thead className="border-y border-gray-200 bg-gray-50 text-xs uppercase text-gray-500">
               <tr>
                 <th className="px-3 py-3">Username</th>
                 <th className="px-3 py-3">Fullname</th>
                 <th className="px-3 py-3">Role</th>
                 <th className="px-3 py-3">Ruas</th>
+                <th className="px-3 py-3">Halaman</th>
                 <th className="px-3 py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -455,7 +550,7 @@ function Users() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan="5"
+                    colSpan="6"
                     className="px-3 py-10 text-center text-gray-500"
                   >
                     Memuat user...
@@ -464,7 +559,7 @@ function Users() {
               ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan="5"
+                    colSpan="6"
                     className="px-3 py-10 text-center text-gray-500"
                   >
                     User tidak ditemukan.
@@ -496,6 +591,19 @@ function Users() {
 
                       <td className="px-3 py-3 text-gray-600">
                         {parseRuas(user.ruas).join(", ") || "-"}
+                      </td>
+
+                      <td className="px-3 py-3 text-gray-600">
+                        {parsePages(user.pages).length === 0
+                          ? "Semua halaman"
+                          : parsePages(user.pages)
+                              .map(
+                                (pageId) =>
+                                  getSelectablePages(user.role).find(
+                                    (page) => page.id === pageId,
+                                  )?.label ?? pageId,
+                              )
+                              .join(", ")}
                       </td>
 
                       <td className="px-3 py-3">

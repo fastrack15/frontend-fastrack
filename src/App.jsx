@@ -1,7 +1,10 @@
 import { Navigate, Route, Routes } from "react-router-dom";
+import { lazy, Suspense } from "react";
 import AppLayout from "./layouts/AppLayout";
 import AdminOnly from "./components/layout/AdminOnly";
-import { lazy, Suspense } from "react";
+import PageAccess from "./components/layout/PageAccess";
+import { getStoredUser } from "./services/authServices";
+import { getDefaultPath } from "./utils/pageAccess";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Defect = lazy(() => import("./pages/Defects"));
@@ -22,14 +25,26 @@ function NotFound() {
     </div>
   );
 }
-
+function AccessDenied() {
+  return (
+    <div className="mx-auto mt-16 max-w-sm text-center">
+      <h1 className="text-lg font-semibold text-gray-800">
+        Akses tidak tersedia
+      </h1>
+      <p className="mt-1 text-sm text-gray-500">
+        Akun Anda belum diberi akses ke halaman mana pun.
+      </p>
+    </div>
+  );
+}
+function HomeRedirect() {
+  const user = getStoredUser();
+  return <Navigate to={getDefaultPath(user)} replace />;
+}
 function App() {
   return (
     <Routes>
-      {/* "/" langsung diarahkan ke dashboard */}
-      <Route path="/" element={<Navigate to="/defects/dashboard" replace />} />
-
-      {/* Halaman login berdiri sendiri, tanpa sidebar dan navbar */}
+      <Route path="/" element={<HomeRedirect />} />
       <Route
         path="/login"
         element={
@@ -38,22 +53,32 @@ function App() {
           </Suspense>
         }
       />
-
       <Route element={<AppLayout />}>
-        <Route path="defects/dashboard" element={<Dashboard />} />
-        <Route path="defects/map" element={<Defect />} />
-
-        <Route element={<AdminOnly />}>
-          <Route path="admin/restore" element={<Restore />} />
-          <Route path="admin/users" element={<Users />} />
-          <Route path="admin/events" element={<Events />} />
+        <Route element={<PageAccess page="defect list" />}>
+          <Route path="defects/dashboard" element={<Dashboard />} />
+          <Route path="defects/map" element={<Defect />} />
+          <Route element={<AdminOnly />}>
+            <Route path="defects/restore" element={<Restore />} />
+            <Route path="defects/events" element={<Events />} />
+          </Route>
         </Route>
-
-        {/* URL lain tampil di dalam layout, jadi sidebar tetap ada */}
+        <Route element={<AdminOnly />}>
+          <Route element={<PageAccess page="admin panel" />}>
+            <Route path="admin/users" element={<Users />} />
+          </Route>
+          <Route
+            path="admin/restore"
+            element={<Navigate to="/defects/restore" replace />}
+          />
+          <Route
+            path="admin/events"
+            element={<Navigate to="/defects/events" replace />}
+          />
+        </Route>
+        <Route path="access-denied" element={<AccessDenied />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   );
 }
-
 export default App;

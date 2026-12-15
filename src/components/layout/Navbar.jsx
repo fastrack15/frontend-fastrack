@@ -1,20 +1,25 @@
 import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { ADMIN_PAGE_TABS, PAGE_TABS } from "./menuItems";
+import {
+  ADMIN_PAGE_TABS,
+  PAGE_TABS,
+  SUPERADMIN_DEFECT_TABS,
+} from "./menuItems";
 import { btnIcon } from "../ui/styles";
 import { getStoredUser } from "../../services/authServices";
+import { hasPageAccess } from "../../utils/pageAccess";
 import { isSuperadmin } from "../../utils/permission";
 
 function Navbar({ onToggle, mobileOpen }) {
   const [user] = useState(() => getStoredUser());
   const { pathname } = useLocation();
-
-  // Toggle navbar hanya ditampilkan pada kelompok halaman yang sedang dibuka.
-  const isDefectPage = pathname.startsWith("/defects/");
-  const isAdminPage =
-    pathname.startsWith("/admin/") && isSuperadmin(user?.role);
+  const superadmin = isSuperadmin(user?.role);
+  const hasDefectPage = hasPageAccess(user, "defect list");
+  const hasAdminPage = superadmin && hasPageAccess(user, "admin panel");
+  const isDefectPage = pathname.startsWith("/defects/") && hasDefectPage;
+  const isAdminPage = pathname.startsWith("/admin/") && hasAdminPage;
   const visibleTabs = isDefectPage
-    ? PAGE_TABS
+    ? [...PAGE_TABS, ...(superadmin ? SUPERADMIN_DEFECT_TABS : [])]
     : isAdminPage
       ? ADMIN_PAGE_TABS
       : [];
@@ -35,7 +40,6 @@ function Navbar({ onToggle, mobileOpen }) {
         >
           <i className="fa-solid fa-bars" aria-hidden="true" />
         </button>
-
         {visibleTabs.length > 0 && (
           <nav aria-label={tabsLabel} className="min-w-0">
             <div className="inline-flex max-w-full flex-wrap rounded-lg bg-gray-100 p-0.5">
@@ -46,11 +50,7 @@ function Navbar({ onToggle, mobileOpen }) {
                   end={tab.end}
                   aria-label={tab.label}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 ${
-                      isActive
-                        ? "bg-white text-gray-900 shadow-theme-xs"
-                        : "text-gray-500 hover:text-gray-700"
-                    }`
+                    `inline-flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-500/25 ${isActive ? "bg-white text-gray-900 shadow-theme-xs" : "text-gray-500 hover:text-gray-700"}`
                   }
                 >
                   <i className={tab.icon} aria-hidden="true" />
@@ -60,7 +60,6 @@ function Navbar({ onToggle, mobileOpen }) {
             </div>
           </nav>
         )}
-
         <div className="ml-auto flex min-w-0 items-center gap-2.5 rounded-full border border-gray-200 bg-white py-1 pl-1.5 pr-3">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600">
             <i className="fa-solid fa-user" aria-hidden="true" />
@@ -75,5 +74,4 @@ function Navbar({ onToggle, mobileOpen }) {
     </header>
   );
 }
-
 export default Navbar;
