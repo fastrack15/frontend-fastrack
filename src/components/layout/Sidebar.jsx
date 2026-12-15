@@ -3,8 +3,8 @@ import { ADMIN_PANEL_MENU, MENU } from "./menuItems";
 import { getStoredUser, logout } from "../../services/authServices";
 import { isSuperadmin } from "../../utils/permission";
 import { hasPageAccess } from "../../utils/pageAccess";
-import logoMark from "../../assets/icon.png";
-import logoText from "../../assets/logo-ft.png";
+import logoMark from "../../assets/new-icon.png";
+import logoText from "../../assets/new-logo-ft2.png";
 
 function useIsActive() {
   const { pathname } = useLocation();

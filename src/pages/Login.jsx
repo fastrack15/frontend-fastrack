@@ -4,10 +4,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { login } from "../services/authServices";
 import {
   alertError,
+  btnDanger,
   btnPrimary,
   label as labelClass,
 } from "../components/ui/styles";
-import logoText from "../assets/logo-ft.png";
+import logoText from "../assets/new-logo-ft.png";
 import loginBackground from "../assets/background.jpg";
 
 const fieldBase =
@@ -185,7 +186,7 @@ function Login() {
             type="submit"
             disabled={loading}
             aria-busy={loading}
-            className={`${btnPrimary} h-11! w-full`}
+            className={`${btnDanger} h-11! w-full`}
           >
             {loading ? (
               <>
@@ -196,7 +197,7 @@ function Login() {
                 Memproses...
               </>
             ) : (
-              "Masuk"
+              "Login"
             )}
           </button>
         </form>
