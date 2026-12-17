@@ -62,3 +62,11 @@ export const ADMIN_PAGE_TABS = [
     end: true,
   },
 ];
+
+// Menu Issue berdiri terpisah dari Defect List.
+export const ISSUE_MENU = {
+  label: "Issue",
+  to: "/issues",
+  icon: "fa-solid fa-clipboard-list",
+  matchPaths: ["/issues"],
+};

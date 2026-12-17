@@ -65,3 +65,21 @@ export async function deleteEvent(secretId) {
     await api.delete(`/admin/events/${encodeURIComponent(secretId)}`),
   );
 }
+
+export async function getIssueContractOptions() {
+  const { data: ruasResponse } = await api.get("/issues/ruas");
+  const ruas = ruasResponse.data ?? [];
+  const groups = await Promise.all(
+    ruas.map(async (ruas) => {
+      const { data } = await api.get("/issues/kontrak", {
+        params: { ruas_id: ruas.id },
+      });
+      return (data.data ?? []).map((contract) => ({
+        ...contract,
+        ruas_nama: ruas.nama,
+        ruas_inisial: ruas.inisial,
+      }));
+    }),
+  );
+  return groups.flat();
+}

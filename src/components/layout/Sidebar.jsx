@@ -1,5 +1,5 @@
 import { Link, matchPath, useLocation, useNavigate } from "react-router-dom";
-import { ADMIN_PANEL_MENU, MENU } from "./menuItems";
+import { ADMIN_PANEL_MENU, ISSUE_MENU, MENU } from "./menuItems";
 import { getStoredUser, logout } from "../../services/authServices";
 import { isSuperadmin } from "../../utils/permission";
 import { hasPageAccess } from "../../utils/pageAccess";
@@ -51,6 +51,7 @@ function Sidebar({ onNavigate }) {
 
   // Admin Panel hanya untuk superadmin.
   const showDefectMenu = hasPageAccess(user, "defect list");
+  const showIssueMenu = hasPageAccess(user, "issue");
   const showAdminMenu =
     isSuperadmin(user?.role) && hasPageAccess(user, "admin panel");
 
@@ -105,6 +106,10 @@ function Sidebar({ onNavigate }) {
             MENU.map((item) => (
               <SidebarLink key={item.to} item={item} onNavigate={onNavigate} />
             ))}
+
+          {showIssueMenu && (
+            <SidebarLink item={ISSUE_MENU} onNavigate={onNavigate} />
+          )}
 
           {/* Admin Panel - Superadmin Only */}
           {showAdminMenu && (

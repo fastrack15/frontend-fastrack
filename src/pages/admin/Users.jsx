@@ -13,6 +13,7 @@ import {
   createUser,
   deleteUser,
   getRuasOptions,
+  getIssueContractOptions,
   getUsers,
   updateUser,
 } from "../../services/adminServices";
@@ -31,6 +32,7 @@ const emptyForm = {
   ruas: [],
   pages: [],
   allPages: true,
+  issue_contracts: [],
 };
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -38,6 +40,7 @@ const DEFAULT_PAGE_SIZE = 10;
 function Users() {
   const [users, setUsers] = useState([]);
   const [ruasOptions, setRuasOptions] = useState([]);
+  const [issueContractOptions, setIssueContractOptions] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -52,13 +55,15 @@ function Users() {
     setLoading(true);
 
     try {
-      const [userRows, ruas] = await Promise.all([
+      const [userRows, ruas, issueContracts] = await Promise.all([
         getUsers(),
         getRuasOptions(),
+        getIssueContractOptions(),
       ]);
 
       setUsers(userRows ?? []);
       setRuasOptions(ruas ?? []);
+      setIssueContractOptions(issueContracts ?? []);
     } catch (error) {
       Swal.fire({
         icon: "error",
@@ -78,7 +83,18 @@ function Users() {
   const filteredUsers = useMemo(
     () =>
       users.filter((user) =>
-        [user.username, user.fullname, user.role, ...parseRuas(user.ruas)]
+        [
+          user.username,
+          user.fullname,
+          user.role,
+          ...parseRuas(user.ruas),
+          ...(Array.isArray(user.issue_contracts)
+            ? user.issue_contracts
+            : user.issue_contracts === "ALL"
+              ? ["ALL"]
+              : []
+          ).map(String),
+        ]
           .filter(Boolean)
           .join(" ")
           .toLowerCase()
@@ -143,6 +159,15 @@ function Users() {
     }));
   };
 
+  const toggleIssueContract = (contractId) => {
+    setForm((current) => ({
+      ...current,
+      issue_contracts: current.issue_contracts.includes(Number(contractId))
+        ? current.issue_contracts.filter((id) => id !== Number(contractId))
+        : [...current.issue_contracts, Number(contractId)],
+    }));
+  };
+
   const resetForm = () => {
     setForm(emptyForm);
     setEditingId(null);
@@ -161,6 +186,12 @@ function Users() {
       ruas: parseRuas(user.ruas),
       pages: parsePages(user.pages),
       allPages: parsePages(user.pages).length === 0,
+      issue_contracts:
+        user.issue_contracts === "ALL"
+          ? issueContractOptions.map((contract) => Number(contract.id))
+          : Array.isArray(user.issue_contracts)
+            ? user.issue_contracts.map(Number)
+            : [],
     });
 
     window.scrollTo({
@@ -176,14 +207,14 @@ function Users() {
       !form.username.trim() ||
       !form.fullname.trim() ||
       !form.role ||
-      !form.ruas.length ||
+      (form.username.trim().toLowerCase() !== "guest" && !form.ruas.length) ||
       (!form.allPages && !form.pages.length) ||
       (!editingId && !form.password)
     ) {
       Swal.fire({
         icon: "warning",
         title: "Form belum lengkap",
-        text: "Isi username, fullname, role, minimal satu ruas, pilih minimal satu halaman jika akses dibatasi, dan password untuk user baru.",
+        text: "Isi username, fullname, role, pilih minimal satu ruas (kecuali akun guest), pilih minimal satu halaman jika akses dibatasi, dan password untuk user baru.",
       });
       return;
     }
@@ -203,6 +234,7 @@ function Users() {
       fullname: form.fullname.trim(),
       password: form.password || undefined,
       pages: form.allPages ? [] : form.pages,
+      issue_contracts: form.issue_contracts,
     };
 
     setSaving(true);
@@ -452,6 +484,14 @@ function Users() {
             </span>
           </div>
 
+          {form.username.trim().toLowerCase() === "guest" &&
+            form.role === "user" && (
+              <p className="mb-2 text-xs text-blue-600">
+                Akun guest boleh tidak memilih ruas dan akan mendapat akses baca
+                seluruh ruas sesuai aturan backend.
+              </p>
+            )}
+
           {ruasOptions.length ? (
             <div className="grid gap-2 rounded-lg border border-gray-200 p-3 sm:grid-cols-2 lg:grid-cols-3">
               {ruasOptions.map((ruas) => (
@@ -476,6 +516,56 @@ function Users() {
               data ruas.
             </p>
           )}
+        </div>
+
+        {/* Hak Akses Kontrak Issue */}
+        <div className="rounded-xl border border-gray-200 p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900">
+                Hak Akses Kontrak Issue
+              </h3>
+              <p className="mt-1 text-xs text-gray-500">
+                User hanya dapat melihat dan membuat Issue pada kontrak yang
+                dipilih. Pilih satu kontrak agar Ruas dan Kontrak otomatis
+                terkunci saat menambah Issue.
+              </p>
+            </div>
+            <span className="text-xs text-gray-500">
+              {form.issue_contracts.length} kontrak dipilih
+            </span>
+          </div>
+          {issueContractOptions.length ? (
+            <div className="grid max-h-64 gap-2 overflow-y-auto rounded-lg border border-gray-200 p-3 sm:grid-cols-2 lg:grid-cols-3">
+              {issueContractOptions.map((contract) => (
+                <label
+                  key={contract.id}
+                  className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+                >
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 accent-brand-500"
+                    checked={form.issue_contracts.includes(Number(contract.id))}
+                    onChange={() => toggleIssueContract(contract.id)}
+                  />
+                  <span>
+                    <span className="block font-medium">{contract.nama}</span>
+                    <span className="block text-xs text-gray-500">
+                      {contract.ruas_inisial || contract.ruas_nama}
+                    </span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-gray-500">
+              Data kontrak belum tersedia.
+            </p>
+          )}
+          <p className="mt-2 text-xs text-gray-500">
+            Jika tidak ada kontrak dipilih, user tidak dapat melihat atau
+            menambahkan Issue.
+          </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -542,6 +632,7 @@ function Users() {
                 <th className="px-3 py-3">Role</th>
                 <th className="px-3 py-3">Ruas</th>
                 <th className="px-3 py-3">Halaman</th>
+                <th className="px-3 py-3">Kontrak Issue</th>
                 <th className="px-3 py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -550,7 +641,7 @@ function Users() {
               {loading ? (
                 <tr>
                   <td
-                    colSpan="6"
+                    colSpan="7"
                     className="px-3 py-10 text-center text-gray-500"
                   >
                     Memuat user...
@@ -559,7 +650,7 @@ function Users() {
               ) : filteredUsers.length === 0 ? (
                 <tr>
                   <td
-                    colSpan="6"
+                    colSpan="7"
                     className="px-3 py-10 text-center text-gray-500"
                   >
                     User tidak ditemukan.
@@ -604,6 +695,11 @@ function Users() {
                                   )?.label ?? pageId,
                               )
                               .join(", ")}
+                      </td>
+                      <td className="px-3 py-3 text-gray-600">
+                        {user.issue_contracts === "ALL"
+                          ? "Semua kontrak"
+                          : `${(Array.isArray(user.issue_contracts) ? user.issue_contracts : []).length} kontrak`}
                       </td>
 
                       <td className="px-3 py-3">

@@ -1,0 +1,764 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Swal from "sweetalert2";
+import { getStoredUser } from "../services/authServices";
+import {
+  createIssue,
+  deleteIssue,
+  getIssueHistory,
+  getIssues,
+  getIssueAccess,
+  updateIssue,
+} from "../services/issueServices";
+import { btnPrimary, input } from "../components/ui/styles";
+
+const CRITERIA = [
+  "Lahan",
+  "Desain",
+  "Metode",
+  "Sumber Daya",
+  "Perizinan",
+  "Pendanaan",
+  "Utilitas",
+  "Sosial",
+  "Lingkungan",
+  "Kontraktual",
+  "K3",
+];
+const CATEGORIES = ["Low", "Medium", "High", "Critical"];
+const STATUSES = ["Open", "On Process", "Close"];
+const FIELDS = [
+  ["ruas_id", "Ruas"],
+  ["kontrak_id", "Seksi/Kontrak"],
+  ["lokasi_sta", "Lokasi/STA"],
+  ["kriteria", "Kriteria"],
+  ["kategori", "Kategori"],
+  ["isu_permasalahan", "Isu/Permasalahan"],
+  ["rencana_tindaklanjut", "Rencana Tindaklanjut"],
+  ["dukungan_yang_diperlukan", "Dukungan yang diperlukan"],
+  ["pic", "PIC"],
+  ["output", "Output"],
+  ["tanggal_isu", "Tanggal Isu"],
+  ["target_selesai", "Target Selesai"],
+  ["status", "Status"],
+];
+const EMPTY = Object.fromEntries(
+  FIELDS.map(([key]) => [key, key === "status" ? "Open" : ""]),
+);
+const fieldInput =
+  "min-w-36 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100";
+const cellClass =
+  "border-b border-r border-gray-200 px-2.5 py-2 align-top text-xs text-gray-700";
+const badgeClass = (value) => {
+  const colors = {
+    Low: "bg-green-100 text-green-700",
+    Medium: "bg-yellow-100 text-yellow-800",
+    High: "bg-red-100 text-red-700",
+    Critical: "bg-red-600 text-white",
+    Open: "bg-blue-100 text-blue-700",
+    "On Process": "bg-yellow-100 text-yellow-800",
+    Close: "bg-green-100 text-green-700",
+  };
+  return `inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${colors[value] ?? "bg-gray-100 text-gray-600"}`;
+};
+const dateValue = (value) => (value ? String(value).slice(0, 10) : "");
+const displayDate = (value) =>
+  value
+    ? new Date(`${dateValue(value)}T00:00:00`).toLocaleDateString("id-ID")
+    : "-";
+const displayDateTime = (value) =>
+  value ? new Date(value).toLocaleString("id-ID") : "-";
+const errorText = (error) =>
+  error?.response?.data?.message || error?.message || "Terjadi kesalahan.";
+
+function Issue() {
+  const user = getStoredUser();
+  const isGuest =
+    String(user?.username ?? "")
+      .trim()
+      .toLowerCase() === "guest";
+  const isSuperadmin = String(user?.role).toLowerCase() === "superadmin";
+  const [rows, setRows] = useState([]);
+  const [ruases, setRuases] = useState([]);
+  const [issueAccess, setIssueAccess] = useState({ all: false, contracts: [] });
+  const [contracts, setContracts] = useState([]);
+  const [masterLoading, setMasterLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [selectedKey, setSelectedKey] = useState(null);
+  const [editingKey, setEditingKey] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState({
+    ruas: "",
+    seksi_kontrak: "",
+    kriteria: "",
+    kategori: "",
+    status: "",
+  });
+  const [history, setHistory] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  const loadRows = useCallback(async () => {
+    setLoading(true);
+    try {
+      setRows(await getIssues());
+    } catch (error) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal memuat Issue",
+        text: errorText(error),
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    loadRows();
+    getIssueAccess()
+      .then((access) => {
+        const allowedContracts = access.contracts ?? [];
+        setIssueAccess({ ...access, contracts: allowedContracts });
+        setContracts(allowedContracts);
+        const uniqueRuases = [
+          ...new Map(
+            allowedContracts.map((contract) => [
+              String(contract.ruas_id),
+              {
+                id: contract.ruas_id,
+                nama: contract.ruas,
+                inisial: contract.inisial,
+              },
+            ]),
+          ).values(),
+        ];
+        setRuases(uniqueRuases);
+      })
+      .catch((error) =>
+        Swal.fire({
+          icon: "error",
+          title: "Gagal memuat akses kontrak",
+          text: errorText(error),
+        }),
+      );
+  }, [loadRows]);
+
+  const loadContracts = useCallback(
+    (ruasId) => {
+      setContracts(
+        (issueAccess.contracts ?? []).filter(
+          (contract) => String(contract.ruas_id) === String(ruasId),
+        ),
+      );
+    },
+    [issueAccess.contracts],
+  );
+
+  const filterOptions = useMemo(() => {
+    const uniqueValues = (key) =>
+      [...new Set(rows.map((row) => row[key]).filter(Boolean))]
+        .map(String)
+        .sort((a, b) => a.localeCompare(b, "id"));
+    return {
+      ruas: uniqueValues("ruas"),
+      seksi_kontrak: uniqueValues("seksi_kontrak"),
+      kriteria: CRITERIA,
+      kategori: CATEGORIES,
+      status: STATUSES,
+    };
+  }, [rows]);
+
+  const filteredRows = useMemo(
+    () =>
+      rows.filter((row) => {
+        const matchesSearch = [
+          ...FIELDS.map(([key]) => row[key]),
+          row.ruas,
+          row.seksi_kontrak,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(search.toLowerCase());
+
+        const matchesFilters = Object.entries(filters).every(
+          ([key, value]) => !value || String(row[key] ?? "") === value,
+        );
+
+        return matchesSearch && matchesFilters;
+      }),
+    [rows, search, filters],
+  );
+
+  const updateFilter = (key, value) =>
+    setFilters((current) => ({ ...current, [key]: value }));
+
+  const canEdit = (row) =>
+    !isGuest &&
+    (isSuperadmin || String(row.created_by_id) === String(user?.id));
+
+  const updateDraft = (key, value) => {
+    setDraft((current) => ({
+      ...current,
+      [key]: value,
+      ...(key === "ruas_id" ? { kontrak_id: "" } : {}),
+    }));
+
+    if (key === "ruas_id") {
+      loadContracts(value);
+    }
+  };
+
+  const startAdd = () => {
+    setAdding(true);
+    setEditingKey(null);
+    setSelectedKey(null);
+    const singleContract =
+      !issueAccess.all && issueAccess.contracts.length === 1
+        ? issueAccess.contracts[0]
+        : null;
+    setDraft({
+      ...EMPTY,
+      ...(singleContract
+        ? {
+            ruas_id: String(singleContract.ruas_id),
+            kontrak_id: String(singleContract.id),
+          }
+        : {}),
+    });
+    if (singleContract) {
+      setContracts([singleContract]);
+    } else {
+      setContracts(issueAccess.contracts ?? []);
+    }
+  };
+  const cancelEdit = () => {
+    setAdding(false);
+    setEditingKey(null);
+    setDraft(null);
+  };
+
+  const saveDraft = async () => {
+    setSaving(true);
+    try {
+      if (adding) await createIssue(draft);
+      else await updateIssue(editingKey, draft);
+      cancelEdit();
+      setSelectedKey(null);
+      await loadRows();
+      Swal.fire({
+        icon: "success",
+        title: "Issue berhasil disimpan",
+        timer: 1300,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal menyimpan Issue",
+        text: errorText(error),
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const startEdit = (row) => {
+    setAdding(false);
+    setEditingKey(row.issue_key);
+    setSelectedKey(row.issue_key);
+    loadContracts(row.ruas_id);
+    setDraft(
+      Object.fromEntries(
+        FIELDS.map(([key]) => [
+          key,
+          key.startsWith("tanggal") || key === "target_selesai"
+            ? dateValue(row[key])
+            : (row[key] ?? ""),
+        ]),
+      ),
+    );
+  };
+
+  const openHistory = async (row) => {
+    setHistory({ row, items: [] });
+    setHistoryLoading(true);
+    try {
+      setHistory({ row, items: await getIssueHistory(row.issue_key) });
+    } catch (error) {
+      setHistory(null);
+      Swal.fire({
+        icon: "error",
+        title: "Gagal memuat riwayat",
+        text: errorText(error),
+      });
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleDelete = async (row) => {
+    const result = await Swal.fire({
+      icon: "warning",
+      title: "Hapus Issue?",
+      text: "Seluruh versi dan riwayat Issue ini akan dihapus permanen.",
+      showCancelButton: true,
+      confirmButtonText: "Ya, hapus",
+      cancelButtonText: "Batal",
+      confirmButtonColor: "#d92d20",
+    });
+    if (!result.isConfirmed) return;
+    try {
+      await deleteIssue(row.issue_key);
+      setSelectedKey(null);
+      await loadRows();
+    } catch (error) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal menghapus Issue",
+        text: errorText(error),
+      });
+    }
+  };
+
+  const renderEditor = (key, value) => {
+    if (key === "ruas_id") {
+      return (
+        <select
+          className={fieldInput}
+          value={value ?? ""}
+          disabled={
+            adding && !issueAccess.all && issueAccess.contracts.length === 1
+          }
+          onChange={(e) => updateDraft(key, e.target.value)}
+        >
+          <option value="">Pilih Ruas...</option>
+          {ruases.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.inisial}
+            </option>
+          ))}
+        </select>
+      );
+    }
+
+    if (key === "kontrak_id") {
+      return (
+        <select
+          className={fieldInput}
+          value={value ?? ""}
+          disabled={
+            !draft?.ruas_id ||
+            masterLoading ||
+            (adding && !issueAccess.all && issueAccess.contracts.length === 1)
+          }
+          onChange={(e) => updateDraft(key, e.target.value)}
+        >
+          <option value="">
+            {masterLoading ? "Memuat Kontrak..." : "Pilih Seksi/Kontrak..."}
+          </option>
+          {contracts.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.nama}
+            </option>
+          ))}
+        </select>
+      );
+    }
+
+    if (key === "kriteria" || key === "kategori" || key === "status") {
+      const options =
+        key === "kriteria"
+          ? CRITERIA
+          : key === "kategori"
+            ? CATEGORIES
+            : STATUSES;
+      return (
+        <select
+          className={fieldInput}
+          value={value ?? ""}
+          onChange={(e) => updateDraft(key, e.target.value)}
+        >
+          <option value="">Pilih...</option>
+          {options.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (key === "tanggal_isu" || key === "target_selesai") {
+      return (
+        <input
+          type="date"
+          className={fieldInput}
+          value={value ?? ""}
+          onChange={(e) => updateDraft(key, e.target.value)}
+        />
+      );
+    }
+    if (
+      [
+        "isu_permasalahan",
+        "rencana_tindaklanjut",
+        "dukungan_yang_diperlukan",
+        "output",
+      ].includes(key)
+    ) {
+      return (
+        <textarea
+          rows={2}
+          className={`${
+            key === "output"
+              ? `${fieldInput} min-w-52`
+              : `${fieldInput} box-border w-[260px] min-w-[260px] max-w-[260px] whitespace-pre-wrap`
+          }`}
+          value={value ?? ""}
+          onChange={(e) => updateDraft(key, e.target.value)}
+        />
+      );
+    }
+    return (
+      <input
+        className={fieldInput}
+        value={value ?? ""}
+        onChange={(e) => updateDraft(key, e.target.value)}
+      />
+    );
+  };
+
+  const renderRow = (row, index, isDraft = false) => {
+    const isEditing = isDraft || editingKey === row.issue_key;
+    const values = isEditing ? draft : row;
+    return (
+      <tr
+        key={isDraft ? "new-row" : row.issue_key}
+        className={`${selectedKey === row.issue_key ? "bg-brand-50" : "bg-white"} hover:bg-gray-50`}
+      >
+        <td
+          className={`${cellClass} sticky left-0 z-10 w-14 bg-inherit text-center`}
+        >
+          {isDraft ? "＋" : index + 1}
+        </td>
+        {FIELDS.map(([key]) => {
+          const isLongText = [
+            "isu_permasalahan",
+            "rencana_tindaklanjut",
+            "dukungan_yang_diperlukan",
+          ].includes(key);
+          return (
+            <td
+              key={key}
+              className={`${cellClass} ${
+                isLongText
+                  ? "w-[280px] min-w-[280px] max-w-[280px] whitespace-normal break-words"
+                  : ""
+              }`}
+            >
+              {isEditing ? (
+                renderEditor(key, values?.[key])
+              ) : key === "kategori" || key === "status" ? (
+                row[key] ? (
+                  <span className={badgeClass(row[key])}>{row[key]}</span>
+                ) : (
+                  "-"
+                )
+              ) : key === "ruas_id" ? (
+                row.ruas || "-"
+              ) : key === "kontrak_id" ? (
+                row.seksi_kontrak || "-"
+              ) : key === "tanggal_isu" || key === "target_selesai" ? (
+                displayDate(row[key])
+              ) : (
+                <span
+                  className={`block whitespace-pre-wrap break-words ${
+                    isLongText ? "w-full min-w-0" : "min-w-28"
+                  }`}
+                >
+                  {row[key] || "-"}
+                </span>
+              )}
+            </td>
+          );
+        })}
+        <td className={`${cellClass} sticky right-0 z-10 bg-inherit`}>
+          {isEditing ? (
+            <div className="flex min-w-32 gap-1">
+              <button
+                className="rounded-md bg-green-600 px-2 py-1 text-white disabled:opacity-50"
+                disabled={saving}
+                onClick={saveDraft}
+              >
+                Simpan
+              </button>
+              <button
+                className="rounded-md border border-gray-300 px-2 py-1"
+                disabled={saving}
+                onClick={cancelEdit}
+              >
+                Batal
+              </button>
+            </div>
+          ) : (
+            <div className="flex min-w-28 gap-1">
+              <button
+                title="Riwayat"
+                className="rounded-md border border-gray-200 px-2 py-1 text-gray-600 hover:bg-gray-100"
+                onClick={() => openHistory(row)}
+              >
+                <i className="fa-solid fa-clock-rotate-left" />
+              </button>
+              {canEdit(row) && (
+                <button
+                  title="Edit"
+                  className="rounded-md border border-gray-200 px-2 py-1 text-brand-600 hover:bg-brand-50"
+                  onClick={() => startEdit(row)}
+                >
+                  <i className="fa-solid fa-pen" />
+                </button>
+              )}
+              {isSuperadmin && (
+                <button
+                  title="Hapus"
+                  className="rounded-md border border-gray-200 px-2 py-1 text-red-600 hover:bg-red-50"
+                  onClick={() => handleDelete(row)}
+                >
+                  <i className="fa-solid fa-trash" />
+                </button>
+              )}
+            </div>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">Issue</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Pencatatan isu, rencana tindak lanjut, dan pemantauan penyelesaian.
+          </p>
+        </div>
+        {!isGuest &&
+          (issueAccess.all || issueAccess.contracts.length > 0) &&
+          !adding &&
+          editingKey === null && (
+            <button className={btnPrimary} onClick={startAdd}>
+              <i className="fa-solid fa-plus" /> Tambah Issue
+            </button>
+          )}
+        {!isGuest && !issueAccess.all && issueAccess.contracts.length === 0 && (
+          <p className="text-xs text-amber-600">
+            Anda belum diberikan akses kontrak untuk menambahkan atau melihat
+            Issue.
+          </p>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-theme-xs">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <div className="relative w-full max-w-sm">
+              <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <input
+                className={`${input} pl-9`}
+                placeholder="Cari Issue..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            {[
+              ["ruas", "Semua Ruas"],
+              ["seksi_kontrak", "Semua Seksi/Kontrak"],
+              ["kriteria", "Semua Kriteria"],
+              ["kategori", "Semua Kategori"],
+              ["status", "Semua Status"],
+            ].map(([key, label]) => (
+              <select
+                key={key}
+                className={`${fieldInput} min-w-[145px]`}
+                value={filters[key]}
+                onChange={(e) => updateFilter(key, e.target.value)}
+                aria-label={label}
+              >
+                <option value="">{label}</option>
+                {filterOptions[key].map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            ))}
+            {Object.values(filters).some(Boolean) && (
+              <button
+                className="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50"
+                onClick={() =>
+                  setFilters({
+                    ruas: "",
+                    seksi_kontrak: "",
+                    kriteria: "",
+                    kategori: "",
+                    status: "",
+                  })
+                }
+              >
+                Reset Filter
+              </button>
+            )}
+          </div>
+          <span className="whitespace-nowrap text-sm text-gray-500">
+            {filteredRows.length} Issue
+          </span>
+        </div>
+        <div className="max-h-[70vh] max-w-full overflow-auto rounded-lg border border-gray-200">
+          <table className="min-w-[2200px] border-collapse">
+            <thead className="sticky top-0 z-20 bg-gray-100">
+              <tr>
+                <th className="sticky left-0 z-30 border-b border-r border-gray-200 bg-gray-100 px-3 py-3 text-xs font-semibold">
+                  No
+                </th>
+                {FIELDS.map(([, label]) => (
+                  <th
+                    key={label}
+                    className="border-b border-r border-gray-200 px-3 py-3 text-left text-xs font-semibold text-gray-700"
+                  >
+                    {label}
+                  </th>
+                ))}
+                <th className="sticky right-0 z-30 border-b border-gray-200 bg-gray-100 px-3 py-3 text-left text-xs font-semibold">
+                  Aksi
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {!loading &&
+                filteredRows.map((row, index) => renderRow(row, index))}
+              {adding && renderRow({}, filteredRows.length, true)}
+              {!loading && !adding && filteredRows.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={FIELDS.length + 2}
+                    className="px-4 py-12 text-center text-sm text-gray-500"
+                  >
+                    Belum ada data Issue.
+                  </td>
+                </tr>
+              )}
+              {loading && (
+                <tr>
+                  <td
+                    colSpan={FIELDS.length + 2}
+                    className="px-4 py-12 text-center text-sm text-gray-500"
+                  >
+                    Memuat data...
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-gray-400">
+          Geser tabel ke kanan untuk melihat seluruh kolom. Setiap penyimpanan
+          perubahan akan membuat versi baru.
+        </p>
+      </div>
+
+      {history && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/50 p-3 sm:p-6"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setHistory(null);
+          }}
+        >
+          <section className="max-h-[90vh] w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-xl">
+            <header className="flex items-start justify-between border-b border-gray-200 px-5 py-4">
+              <div>
+                <h2 className="font-semibold text-gray-900">
+                  Riwayat Version Issue
+                </h2>
+                <p className="mt-1 text-xs text-gray-500">
+                  {history.row.ruas || "-"} · {history.row.lokasi_sta || "-"}
+                </p>
+              </div>
+              <button
+                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                onClick={() => setHistory(null)}
+              >
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </header>
+            <div className="max-h-[72vh] overflow-y-auto p-5">
+              {historyLoading ? (
+                <p className="text-sm text-gray-500">Memuat riwayat...</p>
+              ) : (
+                <div className="space-y-5">
+                  {history.items.map((item) => (
+                    <div
+                      key={item.id}
+                      className="relative border-l-2 border-brand-200 pb-1 pl-5"
+                    >
+                      <span className="absolute -left-[7px] top-1 size-3 rounded-full border-2 border-white bg-brand-500" />
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold text-gray-800">
+                          Version {item.version}
+                        </h3>
+                        <span className="text-xs text-gray-500">
+                          {displayDateTime(item.changed_at)}
+                        </span>
+                      </div>
+                      <p className="mb-2 mt-1 text-xs text-gray-500">
+                        {item.version === 1
+                          ? "Issue dibuat"
+                          : `Diubah oleh ${item.changed_by_username || "Pengguna"}`}
+                      </p>
+                      {Number(item.version) === 1 ? (
+                        <p className="text-sm text-gray-500">
+                          Data awal Issue.
+                        </p>
+                      ) : (
+                        <div className="overflow-x-auto rounded-lg border border-gray-200">
+                          <table className="w-full text-left text-xs">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th className="px-3 py-2">Kolom</th>
+                                <th className="px-3 py-2">Sebelumnya</th>
+                                <th className="px-3 py-2">Sesudahnya</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {(item.changes || []).map((change, i) => (
+                                <tr
+                                  key={`${item.id}-${i}`}
+                                  className="border-t border-gray-100"
+                                >
+                                  <td className="px-3 py-2 font-medium">
+                                    {change.label}
+                                  </td>
+                                  <td className="px-3 py-2 text-red-600">
+                                    {change.old_value || "-"}
+                                  </td>
+                                  <td className="px-3 py-2 font-medium text-green-700">
+                                    {change.new_value || "-"}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+export default Issue;

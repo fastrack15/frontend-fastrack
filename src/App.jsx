@@ -12,6 +12,7 @@ const Login = lazy(() => import("./pages/Login"));
 const Restore = lazy(() => import("./pages/admin/Restore"));
 const Users = lazy(() => import("./pages/admin/Users"));
 const Events = lazy(() => import("./pages/admin/Events"));
+const Issue = lazy(() => import("./pages/Issue"));
 
 function NotFound() {
   return (
@@ -61,6 +62,9 @@ function App() {
             <Route path="defects/restore" element={<Restore />} />
             <Route path="defects/events" element={<Events />} />
           </Route>
+        </Route>
+        <Route element={<PageAccess page="issue" />}>
+          <Route path="issues" element={<Issue />} />
         </Route>
         <Route element={<AdminOnly />}>
           <Route element={<PageAccess page="admin panel" />}>

@@ -8,6 +8,12 @@ export const PAGE_DEFINITIONS = [
     allowedRoles: ["user", "admin", "superadmin"],
   },
   {
+    id: "issue",
+    label: "Issue",
+    description: "Pencatatan dan pemantauan isu proyek.",
+    allowedRoles: ["user", "admin", "superadmin"],
+  },
+  {
     id: "admin panel",
     label: "Admin Panel",
     description: "Manajemen akun dan pengaturan aplikasi.",
@@ -62,5 +68,6 @@ export function hasPageAccess(user, pageId) {
 export function getDefaultPath(user) {
   if (hasPageAccess(user, "defect list")) return "/defects/dashboard";
   if (hasPageAccess(user, "admin panel")) return "/admin/users";
+  if (hasPageAccess(user, "issue")) return "/issues";
   return "/access-denied";
 }
