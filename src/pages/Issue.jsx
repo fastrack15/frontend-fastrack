@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
+import ExcelJS from "exceljs";
 import { getStoredUser } from "../services/authServices";
 import {
   createIssue,
@@ -10,7 +11,7 @@ import {
   getContracts,
   updateIssue,
 } from "../services/issueServices";
-import { btnPrimary, input } from "../components/ui/styles";
+import { btnPrimary, btnSuccess, input } from "../components/ui/styles";
 import IssueStackedChart from "../layouts/IssueStackedChart";
 import StatCard from "../layouts/StatCard";
 
@@ -389,6 +390,93 @@ function Issue() {
     }
   };
 
+  const exportToExcel = async () => {
+    try {
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet("Pengendalian Isu", {
+        views: [{ state: "frozen", ySplit: 1 }],
+      });
+
+      const exportColumns = [
+        { header: "No", key: "no", width: 7 },
+        ...FIELDS.map(([key, label]) => ({
+          header: label,
+          key,
+          width:
+            key === "ruas_id" || key === "kontrak_id" || key === "lokasi_sta"
+              ? 20
+              : key === "kriteria" || key === "kategori"
+                ? 16
+                : key === "status"
+                  ? 14
+                  : [
+                        "isu_permasalahan",
+                        "rencana_tindaklanjut",
+                        "dukungan_yang_diperlukan",
+                        "output",
+                      ].includes(key)
+                    ? 34
+                    : 18,
+        })),
+      ];
+      worksheet.columns = exportColumns;
+
+      filteredRows.forEach((row, index) => {
+        const record = { no: index + 1 };
+        FIELDS.forEach(([key]) => {
+          if (key === "ruas_id") record[key] = row.ruas || "";
+          else if (key === "kontrak_id") record[key] = row.seksi_kontrak || "";
+          else if (key === "tanggal_isu" || key === "target_selesai")
+            record[key] = dateValue(row[key]) || "";
+          else record[key] = row[key] ?? "";
+        });
+        worksheet.addRow(record);
+      });
+
+      const header = worksheet.getRow(1);
+      header.font = { bold: true, color: { argb: "FFFFFFFF" } };
+      header.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF334155" },
+      };
+      header.alignment = { vertical: "middle", horizontal: "center" };
+      header.height = 24;
+
+      worksheet.eachRow((row, rowNumber) => {
+        row.alignment = {
+          vertical: "top",
+          wrapText: true,
+          ...(rowNumber === 1 ? { horizontal: "center" } : {}),
+        };
+        if (rowNumber > 1) {
+          ["tanggal_isu", "target_selesai"].forEach((key) => {
+            const columnIndex =
+              exportColumns.findIndex((col) => col.key === key) + 1;
+            row.getCell(columnIndex).numFmt = "dd/mm/yyyy";
+          });
+        }
+      });
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Pengendalian_Isu_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      Swal.fire({
+        icon: "error",
+        title: "Gagal export Excel",
+        text: errorText(error),
+      });
+    }
+  };
+
   const renderEditor = (key, value) => {
     if (key === "ruas_id") {
       return (
@@ -501,7 +589,7 @@ function Issue() {
         className={`${selectedKey === row.issue_key ? "bg-brand-50" : "bg-white"} hover:bg-gray-50`}
       >
         <td
-          className={`${cellClass} sticky left-0 z-10 w-14 bg-inherit text-center`}
+          className={`${cellClass} sticky left-0 z-10 w-9 min-w-9 max-w-9 bg-inherit px-1 text-center`}
         >
           {isDraft ? (
             "＋"
@@ -702,7 +790,15 @@ function Issue() {
               </button>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={exportToExcel}
+              disabled={loading || filteredRows.length === 0}
+              className={btnSuccess}
+            >
+              <i className="fa-solid fa-file-excel" /> Export Excel
+            </button>
             {!isGuest && !adding && editingKey === null && (
               <button className={btnPrimary} onClick={startAdd}>
                 <i className="fa-solid fa-plus" /> Tambah Issue
@@ -711,16 +807,24 @@ function Issue() {
           </div>
         </div>
         <div className="max-h-[70vh] max-w-full overflow-auto rounded-lg border border-gray-200">
-          <table className="min-w-[2200px] border-collapse">
+          <table className="min-w-[1900px] border-collapse">
             <thead className="sticky top-0 z-20 bg-gray-100">
               <tr>
-                <th className="sticky left-0 z-30 border-b border-r border-gray-200 bg-gray-100 px-3 py-3 text-xs font-semibold">
+                <th className="sticky left-0 z-30 w-9 min-w-9 border-b border-r border-gray-200 bg-gray-100 px-1 py-3 text-center text-xs font-semibold">
                   No
                 </th>
                 {FIELDS.map(([, label]) => (
                   <th
                     key={label}
-                    className="border-b border-r border-gray-200 px-3 py-3 text-left text-xs font-semibold text-gray-700"
+                    className={`border-b border-r border-gray-200 px-3 py-3 text-left text-xs font-semibold text-gray-700 ${
+                      ["Ruas", "Seksi/Kontrak", "Lokasi/STA"].includes(label)
+                        ? "w-[125px] min-w-[125px]"
+                        : ["Kriteria", "Kategori"].includes(label)
+                          ? "w-[105px] min-w-[105px]"
+                          : label === "Status"
+                            ? "w-[95px] min-w-[95px]"
+                            : ""
+                    }`}
                   >
                     {label}
                   </th>
@@ -731,9 +835,11 @@ function Issue() {
               </tr>
             </thead>
             <tbody>
+              {adding && renderRow({}, 0, true)}
               {!loading &&
-                filteredRows.map((row, index) => renderRow(row, index))}
-              {adding && renderRow({}, filteredRows.length, true)}
+                filteredRows.map((row, index) =>
+                  renderRow(row, index + (adding ? 1 : 0)),
+                )}
               {!loading && !adding && filteredRows.length === 0 && (
                 <tr>
                   <td
