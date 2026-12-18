@@ -44,7 +44,7 @@ function StatCard({
 
   return (
     <article
-      className={`relative min-w-0 rounded-2xl border p-4 shadow-theme-xs ${coloredBackground ? `${cardBackground} border-transparent` : "border-gray-200 bg-white"} ${hideValue ? "min-h-[142px]" : ""}`}
+      className={`relative min-w-0 rounded-2xl border p-2.5 shadow-theme-xs ${coloredBackground ? `${cardBackground} border-transparent` : "border-gray-200 bg-white"} ${hideValue ? "min-h-[142px]" : ""}`}
     >
       <span
         className={`flex size-10 items-center justify-center rounded-xl ${iconTone}`}

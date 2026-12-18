@@ -6,10 +6,13 @@ import {
   deleteIssue,
   getIssueHistory,
   getIssues,
-  getIssueAccess,
+  getRuases,
+  getContracts,
   updateIssue,
 } from "../services/issueServices";
 import { btnPrimary, input } from "../components/ui/styles";
+import IssueStackedChart from "../layouts/IssueStackedChart";
+import StatCard from "../layouts/StatCard";
 
 const CRITERIA = [
   "Lahan",
@@ -46,8 +49,10 @@ const EMPTY = Object.fromEntries(
 );
 const fieldInput =
   "min-w-36 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100";
+
 const cellClass =
   "border-b border-r border-gray-200 px-2.5 py-2 align-top text-xs text-gray-700";
+
 const badgeClass = (value) => {
   const colors = {
     Low: "bg-green-100 text-green-700",
@@ -60,13 +65,75 @@ const badgeClass = (value) => {
   };
   return `inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${colors[value] ?? "bg-gray-100 text-gray-600"}`;
 };
+
+const criteriaBadgeClass = (value) => {
+  const colors = {
+    Lahan: "bg-green-100 text-green-800 border-green-200",
+    Desain: "bg-blue-100 text-blue-800 border-blue-200",
+    Metode: "bg-purple-100 text-purple-800 border-purple-200",
+    "Sumber Daya": "bg-orange-100 text-orange-800 border-orange-200",
+    Perizinan: "bg-yellow-100 text-yellow-800 border-yellow-200",
+    Pendanaan: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    Utilitas: "bg-cyan-100 text-cyan-800 border-cyan-200",
+    Sosial: "bg-pink-100 text-pink-800 border-pink-200",
+    Lingkungan: "bg-lime-100 text-lime-800 border-lime-200",
+    Kontraktual: "bg-indigo-100 text-indigo-800 border-indigo-200",
+    K3: "bg-red-100 text-red-800 border-red-200",
+  };
+
+  return `inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold whitespace-nowrap ${
+    colors[value] ?? "bg-gray-100 text-gray-700 border-gray-200"
+  }`;
+};
+
 const dateValue = (value) => (value ? String(value).slice(0, 10) : "");
+
 const displayDate = (value) =>
   value
     ? new Date(`${dateValue(value)}T00:00:00`).toLocaleDateString("id-ID")
     : "-";
+
 const displayDateTime = (value) =>
   value ? new Date(value).toLocaleString("id-ID") : "-";
+
+// Menghitung sisa hari berdasarkan tanggal lokal, tanpa memperhitungkan jam.
+const getTargetDeadlineBadge = (targetDate) => {
+  const normalizedDate = dateValue(targetDate);
+  if (!normalizedDate) return null;
+
+  const [year, month, day] = normalizedDate.split("-").map(Number);
+  if (!year || !month || !day) return null;
+
+  const targetDay = Date.UTC(year, month - 1, day);
+  const today = new Date();
+  const todayDay = Date.UTC(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate(),
+  );
+  const remainingDays = Math.round((targetDay - todayDay) / 86400000);
+
+  if (remainingDays <= 3) {
+    return {
+      className: "bg-red-100 text-red-700 ring-1 ring-inset ring-red-200",
+      title:
+        remainingDays < 0
+          ? `Terlambat ${Math.abs(remainingDays)} hari`
+          : `Sisa ${remainingDays} hari menuju target`,
+    };
+  }
+
+  if (remainingDays <= 7) {
+    return {
+      className:
+        "bg-yellow-100 text-yellow-800 ring-1 ring-inset ring-yellow-200",
+      title: `Sisa ${remainingDays} hari menuju target`,
+    };
+  }
+
+  return null;
+};
+
 const errorText = (error) =>
   error?.response?.data?.message || error?.message || "Terjadi kesalahan.";
 
@@ -79,7 +146,6 @@ function Issue() {
   const isSuperadmin = String(user?.role).toLowerCase() === "superadmin";
   const [rows, setRows] = useState([]);
   const [ruases, setRuases] = useState([]);
-  const [issueAccess, setIssueAccess] = useState({ all: false, contracts: [] });
   const [contracts, setContracts] = useState([]);
   const [masterLoading, setMasterLoading] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -115,44 +181,37 @@ function Issue() {
   }, []);
   useEffect(() => {
     loadRows();
-    getIssueAccess()
-      .then((access) => {
-        const allowedContracts = access.contracts ?? [];
-        setIssueAccess({ ...access, contracts: allowedContracts });
-        setContracts(allowedContracts);
-        const uniqueRuases = [
-          ...new Map(
-            allowedContracts.map((contract) => [
-              String(contract.ruas_id),
-              {
-                id: contract.ruas_id,
-                nama: contract.ruas,
-                inisial: contract.inisial,
-              },
-            ]),
-          ).values(),
-        ];
-        setRuases(uniqueRuases);
-      })
+    getRuases()
+      .then(setRuases)
       .catch((error) =>
         Swal.fire({
           icon: "error",
-          title: "Gagal memuat akses kontrak",
+          title: "Gagal memuat Ruas",
           text: errorText(error),
         }),
       );
   }, [loadRows]);
 
-  const loadContracts = useCallback(
-    (ruasId) => {
-      setContracts(
-        (issueAccess.contracts ?? []).filter(
-          (contract) => String(contract.ruas_id) === String(ruasId),
-        ),
-      );
-    },
-    [issueAccess.contracts],
-  );
+  const loadContracts = useCallback(async (ruasId) => {
+    if (!ruasId) {
+      setContracts([]);
+      return;
+    }
+
+    setMasterLoading(true);
+    try {
+      setContracts(await getContracts(ruasId));
+    } catch (error) {
+      setContracts([]);
+      Swal.fire({
+        icon: "error",
+        title: "Gagal memuat Kontrak",
+        text: errorText(error),
+      });
+    } finally {
+      setMasterLoading(false);
+    }
+  }, []);
 
   const filterOptions = useMemo(() => {
     const uniqueValues = (key) =>
@@ -193,6 +252,32 @@ function Issue() {
   const updateFilter = (key, value) =>
     setFilters((current) => ({ ...current, [key]: value }));
 
+  // Ringkasan status mengikuti hasil filter Issue yang sedang aktif.
+  const statusCounts = useMemo(
+    () =>
+      filteredRows.reduce(
+        (counts, row) => {
+          const status = String(row.status ?? "").trim();
+          if (Object.prototype.hasOwnProperty.call(counts, status)) {
+            counts[status] += 1;
+          }
+          return counts;
+        },
+        { Open: 0, "On Process": 0, Close: 0 },
+      ),
+    [filteredRows],
+  );
+
+  const totalStatusCount = Object.values(statusCounts).reduce(
+    (sum, count) => sum + count,
+    0,
+  );
+
+  const getStatusPercentage = (status) =>
+    totalStatusCount
+      ? ((statusCounts[status] / totalStatusCount) * 100).toFixed(2)
+      : "0.00";
+
   const canEdit = (row) =>
     !isGuest &&
     (isSuperadmin || String(row.created_by_id) === String(user?.id));
@@ -213,24 +298,7 @@ function Issue() {
     setAdding(true);
     setEditingKey(null);
     setSelectedKey(null);
-    const singleContract =
-      !issueAccess.all && issueAccess.contracts.length === 1
-        ? issueAccess.contracts[0]
-        : null;
-    setDraft({
-      ...EMPTY,
-      ...(singleContract
-        ? {
-            ruas_id: String(singleContract.ruas_id),
-            kontrak_id: String(singleContract.id),
-          }
-        : {}),
-    });
-    if (singleContract) {
-      setContracts([singleContract]);
-    } else {
-      setContracts(issueAccess.contracts ?? []);
-    }
+    setDraft({ ...EMPTY });
   };
   const cancelEdit = () => {
     setAdding(false);
@@ -327,9 +395,6 @@ function Issue() {
         <select
           className={fieldInput}
           value={value ?? ""}
-          disabled={
-            adding && !issueAccess.all && issueAccess.contracts.length === 1
-          }
           onChange={(e) => updateDraft(key, e.target.value)}
         >
           <option value="">Pilih Ruas...</option>
@@ -347,11 +412,7 @@ function Issue() {
         <select
           className={fieldInput}
           value={value ?? ""}
-          disabled={
-            !draft?.ruas_id ||
-            masterLoading ||
-            (adding && !issueAccess.all && issueAccess.contracts.length === 1)
-          }
+          disabled={!draft?.ruas_id || masterLoading}
           onChange={(e) => updateDraft(key, e.target.value)}
         >
           <option value="">
@@ -431,6 +492,9 @@ function Issue() {
   const renderRow = (row, index, isDraft = false) => {
     const isEditing = isDraft || editingKey === row.issue_key;
     const values = isEditing ? draft : row;
+    const targetBadge = !isDraft
+      ? getTargetDeadlineBadge(row.target_selesai)
+      : null;
     return (
       <tr
         key={isDraft ? "new-row" : row.issue_key}
@@ -439,7 +503,18 @@ function Issue() {
         <td
           className={`${cellClass} sticky left-0 z-10 w-14 bg-inherit text-center`}
         >
-          {isDraft ? "＋" : index + 1}
+          {isDraft ? (
+            "＋"
+          ) : targetBadge ? (
+            <span
+              title={targetBadge.title}
+              className={`inline-flex min-w-7 items-center justify-center rounded-full px-2 py-1 font-semibold ${targetBadge.className}`}
+            >
+              {index + 1}
+            </span>
+          ) : (
+            index + 1
+          )}
         </td>
         {FIELDS.map(([key]) => {
           const isLongText = [
@@ -458,6 +533,14 @@ function Issue() {
             >
               {isEditing ? (
                 renderEditor(key, values?.[key])
+              ) : key === "kriteria" ? (
+                row[key] ? (
+                  <span className={criteriaBadgeClass(row[key])}>
+                    {row[key]}
+                  </span>
+                ) : (
+                  "-"
+                )
               ) : key === "kategori" || key === "status" ? (
                 row[key] ? (
                   <span className={badgeClass(row[key])}>{row[key]}</span>
@@ -536,27 +619,36 @@ function Issue() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Issue</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            Pencatatan isu, rencana tindak lanjut, dan pemantauan penyelesaian.
-          </p>
+      <div className="grid grid-cols-1 items-stretch gap-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-3">
+          <StatCard
+            title="Open"
+            value={statusCounts.Open}
+            percentage={getStatusPercentage("Open")}
+            loading={loading}
+            color="c4"
+            icon="circle-xmark"
+          />
+          <StatCard
+            title="On Process"
+            value={statusCounts["On Process"]}
+            percentage={getStatusPercentage("On Process")}
+            loading={loading}
+            color="c3"
+            icon="arrows-rotate"
+          />
+          <StatCard
+            title="Close"
+            value={statusCounts.Close}
+            percentage={getStatusPercentage("Close")}
+            loading={loading}
+            color="c2"
+            icon="circle-check"
+          />
         </div>
-        {!isGuest &&
-          (issueAccess.all || issueAccess.contracts.length > 0) &&
-          !adding &&
-          editingKey === null && (
-            <button className={btnPrimary} onClick={startAdd}>
-              <i className="fa-solid fa-plus" /> Tambah Issue
-            </button>
-          )}
-        {!isGuest && !issueAccess.all && issueAccess.contracts.length === 0 && (
-          <p className="text-xs text-amber-600">
-            Anda belum diberikan akses kontrak untuk menambahkan atau melihat
-            Issue.
-          </p>
-        )}
+        <div className="min-w-0 lg:col-span-2">
+          <IssueStackedChart rows={filteredRows} loading={loading} />
+        </div>
       </div>
 
       <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-theme-xs">
@@ -610,9 +702,13 @@ function Issue() {
               </button>
             )}
           </div>
-          <span className="whitespace-nowrap text-sm text-gray-500">
-            {filteredRows.length} Issue
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {!isGuest && !adding && editingKey === null && (
+              <button className={btnPrimary} onClick={startAdd}>
+                <i className="fa-solid fa-plus" /> Tambah Issue
+              </button>
+            )}
+          </div>
         </div>
         <div className="max-h-[70vh] max-w-full overflow-auto rounded-lg border border-gray-200">
           <table className="min-w-[2200px] border-collapse">
@@ -661,10 +757,6 @@ function Issue() {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-gray-400">
-          Geser tabel ke kanan untuk melihat seluruh kolom. Setiap penyimpanan
-          perubahan akan membuat versi baru.
-        </p>
       </div>
 
       {history && (

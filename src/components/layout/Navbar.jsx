@@ -2,6 +2,7 @@ import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   ADMIN_PAGE_TABS,
+  ISSUE_PAGE_TABS,
   PAGE_TABS,
   SUPERADMIN_DEFECT_TABS,
 } from "./menuItems";
@@ -18,14 +19,20 @@ function Navbar({ onToggle, mobileOpen }) {
   const hasAdminPage = superadmin && hasPageAccess(user, "admin panel");
   const isDefectPage = pathname.startsWith("/defects/") && hasDefectPage;
   const isAdminPage = pathname.startsWith("/admin/") && hasAdminPage;
+  const isIssuePage =
+    pathname.startsWith("/issues") && hasPageAccess(user, "issue");
   const visibleTabs = isDefectPage
     ? [...PAGE_TABS, ...(superadmin ? SUPERADMIN_DEFECT_TABS : [])]
     : isAdminPage
       ? ADMIN_PAGE_TABS
-      : [];
+      : isIssuePage
+        ? ISSUE_PAGE_TABS
+        : [];
   const tabsLabel = isDefectPage
     ? "Navigasi Defect List"
-    : "Navigasi Admin Panel";
+    : isAdminPage
+      ? "Navigasi Admin Panel"
+      : "Navigasi Pengendalian";
 
   return (
     <header className="sticky top-0 z-20 border-b border-gray-200 bg-white">

@@ -9,7 +9,7 @@ export const PAGE_DEFINITIONS = [
   },
   {
     id: "issue",
-    label: "Issue",
+    label: "Pengendalian",
     description: "Pencatatan dan pemantauan isu proyek.",
     allowedRoles: ["user", "admin", "superadmin"],
   },
