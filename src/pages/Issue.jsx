@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import Swal from "sweetalert2";
 import ExcelJS from "exceljs";
 import { getStoredUser } from "../services/authServices";
@@ -165,6 +165,8 @@ function Issue() {
   });
   const [history, setHistory] = useState(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const tableContainerRef = useRef(null);
+  const draftRowRef = useRef(null);
 
   const loadRows = useCallback(async () => {
     setLoading(true);
@@ -230,23 +232,44 @@ function Issue() {
 
   const filteredRows = useMemo(
     () =>
-      rows.filter((row) => {
-        const matchesSearch = [
-          ...FIELDS.map(([key]) => row[key]),
-          row.ruas,
-          row.seksi_kontrak,
-        ]
-          .filter(Boolean)
-          .join(" ")
-          .toLowerCase()
-          .includes(search.toLowerCase());
+      rows
+        .filter((row) => {
+          const matchesSearch = [
+            ...FIELDS.map(([key]) => row[key]),
+            row.ruas,
+            row.seksi_kontrak,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase()
+            .includes(search.toLowerCase());
 
-        const matchesFilters = Object.entries(filters).every(
-          ([key, value]) => !value || String(row[key] ?? "") === value,
-        );
+          const matchesFilters = Object.entries(filters).every(
+            ([key, value]) => !value || String(row[key] ?? "") === value,
+          );
 
-        return matchesSearch && matchesFilters;
-      }),
+          return matchesSearch && matchesFilters;
+        })
+        .sort((a, b) => {
+          const statusOrder = {
+            Open: 0,
+            "On Process": 1,
+            Close: 2,
+          };
+
+          const statusA = statusOrder[a.status] ?? 99;
+          const statusB = statusOrder[b.status] ?? 99;
+
+          // Prioritaskan status Open, On Process, kemudian Close.
+          if (statusA !== statusB) {
+            return statusA - statusB;
+          }
+
+          // Jika status sama, tanggal Issue terbaru berada di atas.
+          return String(b.tanggal_isu ?? "").localeCompare(
+            String(a.tanggal_isu ?? ""),
+          );
+        }),
     [rows, search, filters],
   );
 
@@ -301,6 +324,27 @@ function Issue() {
     setSelectedKey(null);
     setDraft({ ...EMPTY });
   };
+
+  useEffect(() => {
+    if (!adding) return;
+
+    requestAnimationFrame(() => {
+      const container = tableContainerRef.current;
+      const draftRow = draftRowRef.current;
+
+      if (!container || !draftRow) return;
+
+      container.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+
+      const firstInput = draftRow.querySelector("select, input, textarea");
+
+      firstInput?.focus({ preventScroll: true });
+    });
+  }, [adding]);
+
   const cancelEdit = () => {
     setAdding(false);
     setEditingKey(null);
@@ -586,6 +630,7 @@ function Issue() {
     return (
       <tr
         key={isDraft ? "new-row" : row.issue_key}
+        ref={isDraft ? draftRowRef : null}
         className={`${selectedKey === row.issue_key ? "bg-brand-50" : "bg-white"} hover:bg-gray-50`}
       >
         <td
@@ -806,7 +851,10 @@ function Issue() {
             )}
           </div>
         </div>
-        <div className="max-h-[70vh] max-w-full overflow-auto rounded-lg border border-gray-200">
+        <div
+          ref={tableContainerRef}
+          className="max-h-[70vh] max-w-full overflow-auto rounded-lg border border-gray-200"
+        >
           <table className="min-w-[1900px] border-collapse">
             <thead className="sticky top-0 z-20 bg-gray-100">
               <tr>
@@ -816,7 +864,7 @@ function Issue() {
                 {FIELDS.map(([, label]) => (
                   <th
                     key={label}
-                    className={`border-b border-r border-gray-200 px-3 py-3 text-left text-xs font-semibold text-gray-700 ${
+                    className={`border-b border-r border-gray-200 px-3 py-3 text-center text-xs font-semibold text-gray-700 ${
                       ["Ruas", "Seksi/Kontrak", "Lokasi/STA"].includes(label)
                         ? "w-[125px] min-w-[125px]"
                         : ["Kriteria", "Kategori"].includes(label)
