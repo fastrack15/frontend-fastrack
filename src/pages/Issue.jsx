@@ -604,8 +604,8 @@ function Issue() {
           rows={2}
           className={`${
             key === "output"
-              ? `${fieldInput} min-w-52`
-              : `${fieldInput} box-border w-[260px] min-w-[260px] max-w-[260px] whitespace-pre-wrap`
+              ? `${fieldInput} w-full min-w-[180px] max-w-[260px]`
+              : `${fieldInput} box-border w-full min-w-[180px] max-w-[260px] whitespace-pre-wrap`
           }`}
           value={value ?? ""}
           onChange={(e) => updateDraft(key, e.target.value)}
@@ -789,11 +789,11 @@ function Issue() {
       </div>
 
       <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-theme-xs">
-        <div className="mb-3 flex w-full items-center justify-between gap-4">
-          {/* KIRI: Search dan Filter */}
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="mb-3 flex w-full flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          {/* SEARCH DAN FILTER */}
+          <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:grid-cols-3 xl:flex xl:flex-1 xl:flex-nowrap">
             {/* Search */}
-            <div className="relative w-[300px] shrink-0">
+            <div className="relative col-span-2 min-w-0 sm:col-span-1 xl:w-[200px] xl:shrink-0">
               <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 className={`${input} h-9 w-full pl-9`}
@@ -803,17 +803,16 @@ function Issue() {
               />
             </div>
 
-            {/* Filter */}
             {[
-              ["ruas", "Semua Ruas", "w-[115px]"],
-              ["seksi_kontrak", "Semua Seksi/Kontrak", "w-[145px]"],
-              ["kriteria", "Semua Kriteria", "w-[115px]"],
-              ["kategori", "Semua Kategori", "w-[115px]"],
-              ["status", "Semua Status", "w-[115px]"],
+              ["ruas", "Semua Ruas", "xl:w-[115px]"],
+              ["seksi_kontrak", "Semua Seksi/Kontrak", "xl:w-[145px]"],
+              ["kriteria", "Semua Kriteria", "xl:w-[115px]"],
+              ["kategori", "Semua Kategori", "xl:w-[115px]"],
+              ["status", "Semua Status", "xl:w-[115px]"],
             ].map(([key, label, width]) => (
               <select
                 key={key}
-                className={`${fieldInput} ${width} h-9 shrink-0`}
+                className={`${fieldInput} h-9 w-full min-w-0 xl:shrink-0 ${width}`}
                 value={filters[key]}
                 onChange={(e) => updateFilter(key, e.target.value)}
                 aria-label={label}
@@ -828,25 +827,25 @@ function Issue() {
             ))}
           </div>
 
-          {/* KANAN: Tombol */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* TOMBOL */}
+          <div className="flex w-full shrink-0 items-center gap-2 sm:justify-end xl:w-auto">
             <button
               type="button"
               onClick={exportToExcel}
               disabled={loading || filteredRows.length === 0}
-              className={`${btnSuccess} h-9 whitespace-nowrap px-4`}
+              className={`${btnSuccess} h-9 flex-1 justify-center whitespace-nowrap px-3 sm:flex-none`}
             >
               <i className="fa-solid fa-file-excel" />
-              Export Excel
+              <span>Export Excel</span>
             </button>
 
             {!isGuest && !adding && editingKey === null && (
               <button
-                className={`${btnPrimary} h-9 whitespace-nowrap px-4`}
+                className={`${btnPrimary} h-9 flex-1 justify-center whitespace-nowrap px-3 sm:flex-none`}
                 onClick={startAdd}
               >
                 <i className="fa-solid fa-plus" />
-                Tambah Issue
+                <span>Tambah Issue</span>
               </button>
             )}
           </div>
@@ -854,9 +853,9 @@ function Issue() {
 
         <div
           ref={tableContainerRef}
-          className="max-h-[70vh] max-w-full overflow-auto rounded-lg border border-gray-200"
+          className="w-full min-w-0 max-h-[70vh] overflow-auto rounded-lg border border-gray-200"
         >
-          <table className="min-w-[1900px] border-collapse">
+          <table className="w-full min-w-[1900px] border-collapse">
             <thead className="sticky top-0 z-20 bg-gray-100">
               <tr>
                 <th className="sticky left-0 z-30 w-9 min-w-9 border-b border-r border-gray-200 bg-gray-100 px-1 py-3 text-center text-xs font-semibold">
@@ -878,7 +877,7 @@ function Issue() {
                     {label}
                   </th>
                 ))}
-                <th className="sticky right-0 z-30 border-b border-gray-200 bg-gray-100 px-3 py-3 text-left text-xs font-semibold">
+                <th className="sticky right-0 z-30 border-b border-gray-200 bg-gray-100 px-3 py-3 text-center text-xs font-semibold">
                   Aksi
                 </th>
               </tr>
