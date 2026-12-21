@@ -5,7 +5,7 @@
 /* Token desain (palet mengikuti gaya TailAdmin)                       */
 /* ------------------------------------------------------------------ */
 @theme {
-  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 
   /* lg = 992px, sama dengan MOBILE_BREAKPOINT di hooks/useSidebar.js */
   --breakpoint-lg: 62rem;

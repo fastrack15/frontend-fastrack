@@ -634,20 +634,24 @@ function Issue() {
         className={`${selectedKey === row.issue_key ? "bg-brand-50" : "bg-white"} hover:bg-gray-50`}
       >
         <td
-          className={`${cellClass} sticky left-0 z-10 w-9 min-w-9 max-w-9 bg-inherit px-1 text-center`}
+          className={`${cellClass} sticky left-0 z-10
+    w-10 min-w-10 max-w-10
+    bg-inherit px-1 text-center align-middle`}
         >
-          {isDraft ? (
-            "＋"
-          ) : targetBadge ? (
-            <span
-              title={targetBadge.title}
-              className={`inline-flex min-w-7 items-center justify-center rounded-full px-2 py-1 font-semibold ${targetBadge.className}`}
-            >
-              {index + 1}
-            </span>
-          ) : (
-            index + 1
-          )}
+          <div className="flex min-h-8 w-full items-center justify-center">
+            {isDraft ? (
+              "＋"
+            ) : targetBadge ? (
+              <span
+                title={targetBadge.title}
+                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full p-0 text-[10px] font-semibold ${targetBadge.className}`}
+              >
+                {index + 1}
+              </span>
+            ) : (
+              <span className="text-xs">{index + 1}</span>
+            )}
+          </div>
         </td>
         {FIELDS.map(([key]) => {
           const isLongText = [
@@ -785,27 +789,31 @@ function Issue() {
       </div>
 
       <div className="rounded-xl border border-gray-200 bg-white p-3 shadow-theme-xs">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="relative w-full max-w-sm">
+        <div className="mb-3 flex w-full items-center justify-between gap-4">
+          {/* KIRI: Search dan Filter */}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {/* Search */}
+            <div className="relative w-[300px] shrink-0">
               <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
-                className={`${input} pl-9`}
+                className={`${input} h-9 w-full pl-9`}
                 placeholder="Cari Issue..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+
+            {/* Filter */}
             {[
-              ["ruas", "Semua Ruas"],
-              ["seksi_kontrak", "Semua Seksi/Kontrak"],
-              ["kriteria", "Semua Kriteria"],
-              ["kategori", "Semua Kategori"],
-              ["status", "Semua Status"],
-            ].map(([key, label]) => (
+              ["ruas", "Semua Ruas", "w-[115px]"],
+              ["seksi_kontrak", "Semua Seksi/Kontrak", "w-[145px]"],
+              ["kriteria", "Semua Kriteria", "w-[115px]"],
+              ["kategori", "Semua Kategori", "w-[115px]"],
+              ["status", "Semua Status", "w-[115px]"],
+            ].map(([key, label, width]) => (
               <select
                 key={key}
-                className={`${fieldInput} min-w-[145px]`}
+                className={`${fieldInput} ${width} h-9 shrink-0`}
                 value={filters[key]}
                 onChange={(e) => updateFilter(key, e.target.value)}
                 aria-label={label}
@@ -818,39 +826,32 @@ function Issue() {
                 ))}
               </select>
             ))}
-            {Object.values(filters).some(Boolean) && (
-              <button
-                className="rounded-md border border-gray-300 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50"
-                onClick={() =>
-                  setFilters({
-                    ruas: "",
-                    seksi_kontrak: "",
-                    kriteria: "",
-                    kategori: "",
-                    status: "",
-                  })
-                }
-              >
-                Reset Filter
-              </button>
-            )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+
+          {/* KANAN: Tombol */}
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={exportToExcel}
               disabled={loading || filteredRows.length === 0}
-              className={btnSuccess}
+              className={`${btnSuccess} h-9 whitespace-nowrap px-4`}
             >
-              <i className="fa-solid fa-file-excel" /> Export Excel
+              <i className="fa-solid fa-file-excel" />
+              Export Excel
             </button>
+
             {!isGuest && !adding && editingKey === null && (
-              <button className={btnPrimary} onClick={startAdd}>
-                <i className="fa-solid fa-plus" /> Tambah Issue
+              <button
+                className={`${btnPrimary} h-9 whitespace-nowrap px-4`}
+                onClick={startAdd}
+              >
+                <i className="fa-solid fa-plus" />
+                Tambah Issue
               </button>
             )}
           </div>
         </div>
+
         <div
           ref={tableContainerRef}
           className="max-h-[70vh] max-w-full overflow-auto rounded-lg border border-gray-200"
