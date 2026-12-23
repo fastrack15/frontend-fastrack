@@ -624,9 +624,15 @@ function Issue() {
   const renderRow = (row, index, isDraft = false) => {
     const isEditing = isDraft || editingKey === row.issue_key;
     const values = isEditing ? draft : row;
-    const targetBadge = !isDraft
-      ? getTargetDeadlineBadge(row.target_selesai)
-      : null;
+
+    const isClosed =
+      String(row.status ?? "")
+        .trim()
+        .toLowerCase() === "close";
+
+    const targetBadge =
+      !isDraft && !isClosed ? getTargetDeadlineBadge(row.target_selesai) : null;
+
     return (
       <tr
         key={isDraft ? "new-row" : row.issue_key}
